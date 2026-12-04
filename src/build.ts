@@ -11,7 +11,7 @@ import { writeStaticViewer } from "./static-viewer.js";
 import { type MatrixData, type PartView, computeView, matrixData, viewIds } from "./views.js";
 
 export const OUT_DIR = ".axono";
-export const GENERATOR = { name: "axono", version: "0.1.0", spec: "0.8" };
+export const GENERATOR = { name: "axono", version: "0.2.0", spec: "0.8" };
 
 export interface IndexPart extends L0 {
   parent?: string;
