@@ -31,6 +31,13 @@ export interface ViewLayout {
   edges: Record<string, EdgeLayout>;
   /** 和外部的连线默认收起（只在悬停或选中相关卡片时画出）；为 true 时外部连线不参与排版 */
   externalCollapsed?: boolean;
+  /**
+   * 收起模式下，每个外部方框一条常显的汇总线（从图框边框到外部方框，线上标"×条数"）。
+   * 键是外部方框的部件 id；悬停或选中时由查看器淡化，换成具体的外部连线
+   */
+  summaries?: Record<string, EdgeLayout & { count: number }>;
+  /** 收起模式下外部方框那一列（行）上方的小标题"相关的其他分区"的位置 */
+  externalTitle?: Box & { text: string };
 }
 
 export interface LayoutOptions {
@@ -280,13 +287,28 @@ export async function layoutView(view: PartView, opts: LayoutOptions = {}): Prom
   } else if (result.frame && ancestorIds.size > 0) placeAncestors(view, result, ancestorIds, label, S);
   // 嵌在线上的标签（连向上级的线也按同样规则放，覆盖手工走线时给的位置）；收起的外部连线也要放（悬停时显示）
   if (opts.inlineLabels || collapse) {
-    // 避让：任何标签都不压卡片（含图框标题区）；先放常显的内部连线，再放外部连线
+    // 避让：任何标签都不压卡片（含图框标题区、外部那一列的小标题）；先放常显的内部连线和汇总线，再放外部连线
     const cards: Box[] = Object.values(result.nodes).map((b) => grow(b, 6));
     if (result.frame) cards.push(grow(frameTitleBand(result.frame), 4));
+    if (result.externalTitle) cards.push(grow(result.externalTitle, 4));
     const labels: Box[] = [];
+    const placeInline = () => {
+      for (const sm of Object.values(result.summaries ?? {})) {
+        const text = `×${sm.count}`;
+        const w = Math.round(textWidth(text) * S.labelPxPerUnit + S.labelPadding);
+        const box = placeLabel(sm.points, w, S.labelHeight, cards, labels);
+        sm.label = { text, ...box };
+        labels.push(grow(box, 4));
+      }
+    };
     const ext = collapse ? view.externalEdges : [];
     const inline = opts.inlineLabels ? [...view.edges, ...(collapse ? [] : view.externalEdges)] : [];
+    let summariesPlaced = false;
     for (const e of [...inline, ...ext]) {
+      if (!summariesPlaced && !inline.includes(e)) {
+        placeInline();
+        summariesPlaced = true;
+      }
       const el = result.edges[e.id];
       if (el && el.points.length >= 2) {
         const lb = label(e)[0];
@@ -295,6 +317,7 @@ export async function layoutView(view: PartView, opts: LayoutOptions = {}): Prom
         labels.push(grow(box, 4));
       }
     }
+    if (!summariesPlaced) placeInline();
   }
   return result;
 }
@@ -347,13 +370,16 @@ function placeCollapsedExternals(
   }
   side.sort((a, b) => bary.get(a.id)! - bary.get(b.id)!);
   const gap = S.nodeSpacing;
+  const titleText = "相关的其他分区";
+  const titleW = Math.round(textWidth(titleText) * 6.5 + 8);
   if (direction === "RIGHT") {
-    // 一列放不下（超过图框高度）就换列
+    // 一列放不下就换列：一列的高度上限是图框高度，但至少放得下 4 张（图框很矮时不要只放一两张就换列）
+    const limit = Math.max(frame.height, 4 * S.externalHeight + 3 * gap);
     const cols: (typeof side)[] = [[]];
     let h = 0;
     for (const x of side) {
       const sh = sizeOf(x).height;
-      if (cols[cols.length - 1].length > 0 && h + sh > frame.height) {
+      if (cols[cols.length - 1].length > 0 && h + sh > limit) {
         cols.push([]);
         h = 0;
       }
@@ -372,12 +398,21 @@ function placeCollapsedExternals(
       }
       cx += w + EXT_GAP;
     }
+    // 小标题放在第一列上方；放不下就把外部方框整体往下挪
+    const first = cols[0].map((x) => result.nodes[x.id]).filter(Boolean);
+    if (first.length) {
+      const y0 = Math.min(...first.map((b) => b.y));
+      const shift = Math.max(0, PAD + EXT_TITLE_H + EXT_TITLE_GAP - y0);
+      if (shift) for (const x of side) result.nodes[x.id].y = r(result.nodes[x.id].y + shift);
+      result.externalTitle = { text: titleText, x: first[0].x, y: r(y0 + shift - EXT_TITLE_H - EXT_TITLE_GAP), width: titleW, height: EXT_TITLE_H };
+    }
   } else {
+    const limit = Math.max(frame.width, 3 * S.nodeMaxWidth + 2 * gap);
     const rows: (typeof side)[] = [[]];
     let w = 0;
     for (const x of side) {
       const sw = sizeOf(x).width;
-      if (rows[rows.length - 1].length > 0 && w + sw > frame.width) {
+      if (rows[rows.length - 1].length > 0 && w + sw > limit) {
         rows.push([]);
         w = 0;
       }
@@ -396,9 +431,14 @@ function placeCollapsedExternals(
       }
       y += h + EXT_GAP;
     }
+    // 小标题放在第一行上方、左对齐（汇总线落在卡片中点，宽度至少 nodeMinWidth，不会穿过它）
+    const first = rows[0].map((n) => result.nodes[n.id]).filter(Boolean);
+    if (first.length)
+      result.externalTitle = { text: titleText, x: first[0].x, y: r(first[0].y - EXT_TITLE_H - EXT_TITLE_GAP), width: titleW, height: EXT_TITLE_H };
   }
+  if (side.length === 0) delete result.externalTitle;
   // 画布大小：包住所有方框
-  const all = [frame, ...Object.values(result.nodes)];
+  const all = [frame, ...Object.values(result.nodes), ...(result.externalTitle ? [result.externalTitle] : [])];
   result.width = Math.round(Math.max(...all.map((b) => b.x + b.width)) + PAD);
   result.height = Math.round(Math.max(...all.map((b) => b.y + b.height)) + PAD);
   // 外部连线：正交路径，绕开所有卡片（图框本身不是障碍）
@@ -412,6 +452,58 @@ function placeCollapsedExternals(
     const obstacles = cards.filter(([id]) => id !== e.source && id !== e.target).map(([, bx]) => bx);
     result.edges[e.id] = { points: routeOrtho(a, b, obstacles, bounds) };
   }
+  // 汇总线：每个外部方框一条，从图框边框（离它最近的位置）连过去，绕开其他外部方框
+  const counts = new Map<string, number>();
+  for (const e of view.externalEdges)
+    for (const id of [e.source, e.target]) if (id !== view.id && result.nodes[id] && !view.children.some((c) => c.id === id)) counts.set(id, (counts.get(id) ?? 0) + e.count);
+  const outside = new Set(view.externals.map((x) => x.id));
+  const summaries: NonNullable<ViewLayout["summaries"]> = {};
+  for (const [id, count] of counts) {
+    const b = result.nodes[id];
+    const obstacles = [...cards.filter(([k]) => k !== id && outside.has(k)).map(([, bx]) => bx), ...(result.externalTitle ? [result.externalTitle] : [])];
+    summaries[id] = { points: summaryRoute(frame, b, obstacles, bounds), count };
+  }
+  if (Object.keys(summaries).length) result.summaries = summaries;
+}
+
+const EXT_TITLE_H = 18;
+const EXT_TITLE_GAP = 10;
+
+/**
+ * 汇总线的走法：从图框边框上离外部方框最近的一点出发（避开图框标题区），能直着连就直着连，
+ * 否则用 routeOrtho 绕开其他外部方框
+ */
+export function summaryRoute(frame: Box, b: Box, obstacles: Box[], bounds: Box): Pt[] {
+  const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
+  const cx = b.x + b.width / 2;
+  const cy = b.y + b.height / 2;
+  const right = frame.x + frame.width;
+  const bottom = frame.y + frame.height;
+  let start: Pt;
+  let end: Pt;
+  if (b.x >= right) {
+    start = { x: right, y: clamp(cy, frame.y + 52, bottom - 16) };
+    end = { x: b.x, y: cy };
+  } else if (b.y >= bottom) {
+    start = { x: clamp(cx, frame.x + 16, right - 16), y: bottom };
+    end = { x: cx, y: b.y };
+  } else if (b.y + b.height <= frame.y) {
+    start = { x: clamp(cx, frame.x + 16, right - 16), y: frame.y };
+    end = { x: cx, y: b.y + b.height };
+  } else {
+    start = { x: frame.x, y: clamp(cy, frame.y + 52, bottom - 16) };
+    end = { x: b.x + b.width, y: cy };
+  }
+  const straight = start.x === end.x || start.y === end.y;
+  const blocked = (p: Pt, q: Pt) =>
+    obstacles.some((o) => Math.min(p.x, q.x) < o.x + o.width && Math.max(p.x, q.x) > o.x && Math.min(p.y, q.y) < o.y + o.height && Math.max(p.y, q.y) > o.y);
+  if (straight && !blocked(start, end)) return [start, end];
+  // 起点做成边框上的一个小方块，图框本身当障碍：路径只能从边框往外走
+  const a = { x: start.x - 1, y: start.y - 1, width: 2, height: 2 };
+  const pts = routeOrtho(a, b, [...obstacles, frame], bounds);
+  // 路径从小方块的边中点出发（离边框 1px）：起点放回边框上，第一段方向不变
+  pts[0] = start;
+  return pts;
 }
 
 type Pt = { x: number; y: number };

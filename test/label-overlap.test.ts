@@ -1,5 +1,5 @@
 // 标签不压卡片：在真实规模的模型上，所有视图、两种方向、查看器规格（嵌在线上的标签、外部连线收起）下，
-// 每个标签框都不和任何卡片框（含图框标题区）相交。Nova 世界模型不在本机时只测仓库里的示例
+// 每个标签框（含汇总线的"×N"）都不和任何卡片框（含图框标题区、外部那一列的小标题）相交。Nova 世界模型不在本机时只测仓库里的示例
 import { existsSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
@@ -23,7 +23,9 @@ describe.each(projects)("labels never cover cards: %s", (dir) => {
       for (const [dirName, L] of Object.entries(v.layouts!)) {
         const cards: [string, Box][] = Object.entries(L!.nodes);
         if (L!.frame) cards.push(["(图框标题)", frameTitleBand(L!.frame)]);
-        for (const [eid, e] of Object.entries(L!.edges))
+        if (L!.externalTitle) cards.push(["(外部小标题)", L!.externalTitle]);
+        const all = [...Object.entries(L!.edges), ...Object.entries(L!.summaries ?? {}).map(([k, e]) => [`汇总线→${k}`, e] as const)];
+        for (const [eid, e] of all)
           for (const [cid, c] of cards) if (e.label && hits(e.label, c)) bad.push(`${id} ${dirName}: ${eid} 的标签「${e.label.text}」压住 ${cid}`);
       }
     }

@@ -295,6 +295,33 @@ describe("collapsed external links (viewer profile)", () => {
     }
   });
 
+  it("each outside card gets an always-visible summary line from the frame border, labelled ×count", async () => {
+    const model = makeModel(parts);
+    for (const id of ["C", "系统"]) {
+      const view = computeView(model, id);
+      for (const direction of ["RIGHT", "DOWN"] as const) {
+        const L = await layoutView(view, { inlineLabels: true, collapseExternal: true, direction });
+        const outsideIds = Object.keys(L.nodes).filter((k) => !view.children.some((c) => c.id === k));
+        const expected = new Map<string, number>();
+        for (const e of view.externalEdges) for (const k of [e.source, e.target]) if (outsideIds.includes(k)) expected.set(k, (expected.get(k) ?? 0) + e.count);
+        expect(Object.keys(L.summaries ?? {}).sort()).toEqual([...expected.keys()].sort());
+        const f = L.frame!;
+        for (const [k, sm] of Object.entries(L.summaries ?? {})) {
+          expect(sm.count).toBe(expected.get(k));
+          expect(sm.label?.text).toBe(`×${sm.count}`);
+          const p = sm.points[0];
+          const onBorder = (p.x === f.x || p.x === f.x + f.width) ? p.y >= f.y && p.y <= f.y + f.height : (p.y === f.y || p.y === f.y + f.height) && p.x >= f.x && p.x <= f.x + f.width;
+          expect(onBorder).toBe(true);
+          for (let i = 1; i < sm.points.length; i++) {
+            expect(sm.points[i].x === sm.points[i - 1].x || sm.points[i].y === sm.points[i - 1].y).toBe(true);
+            for (const [other, b] of Object.entries(L.nodes)) if (other !== k && outsideIds.includes(other)) expect(segHits(sm.points[i - 1], sm.points[i], b)).toBe(false);
+          }
+        }
+        if (Object.keys(expected).length || expected.size) expect(L.externalTitle?.text).toBe("相关的其他分区");
+      }
+    }
+  });
+
   it("long labels keep the top one or two items by count; the rest go into +N with the full list", () => {
     const e = {
       id: "x",
