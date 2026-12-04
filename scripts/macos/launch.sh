@@ -23,6 +23,20 @@ axono_cmd() {
   if command -v axono >/dev/null 2>&1; then axono "$@"; else npx -y @robin_z/axono "$@"; fi
 }
 
+# 当前 axono 构建的版本戳：dist 里最新文件的修改时间（全局命令链接到源码时，pnpm build 之后会变）
+build_stamp() {
+  local cli="" shim rel
+  if command -v axono >/dev/null 2>&1; then
+    shim=$(command -v axono)
+    # pnpm 的启动脚本写的是相对路径："$basedir_abs/../global/.../dist/cli.js"
+    rel=$(grep -o '/\.\./global/[^"]*dist/cli\.js' "$shim" | head -1)
+    [ -n "$rel" ] && cli="${shim:h}${rel}"
+    cli=${cli:A}
+  fi
+  if [ -z "$cli" ] || [ ! -f "$cli" ]; then print npx; return; fi
+  find "${cli:h}" -type f -print0 | xargs -0 stat -f %m | sort -n | tail -1
+}
+
 key_of() { print -rn -- "$1" | shasum | cut -c1-12; }
 
 alive() { [ -n "$1" ] && kill -0 "$1" 2>/dev/null; }
@@ -42,11 +56,16 @@ start() {
     return 2
   fi
   local key; key=$(key_of "$dir")
-  local pidf="$RUN/$key.pid" portf="$RUN/$key.port"
+  local pidf="$RUN/$key.pid" portf="$RUN/$key.port" verf="$RUN/$key.ver"
+  local stamp; stamp=$(build_stamp)
   if [ -f "$pidf" ] && alive "$(cat "$pidf")"; then
-    remember "$dir"
-    print "http://localhost:$(cat "$portf")/"
-    return 0
+    if [ "$(cat "$verf" 2>/dev/null)" = "$stamp" ]; then
+      remember "$dir"
+      print "http://localhost:$(cat "$portf")/"
+      return 0
+    fi
+    # Axono 更新过：停掉旧服务再启动新的
+    stop_one "$pidf"
   fi
   local port=4173
   while ! port_free $port; do port=$((port + 1)); done
@@ -54,7 +73,7 @@ start() {
   print -r -- "== $(date) $dir" >"$log"
   axono_cmd view "$dir" --port $port --no-open >>"$log" 2>&1 &!
   local pid=$!
-  print $pid >"$pidf"; print $port >"$portf"
+  print $pid >"$pidf"; print $port >"$portf"; print -r -- "$stamp" >"$verf"
   # 等服务就绪（npx 第一次要下载，最多等 60 秒）
   local i
   for i in {1..240}; do
@@ -72,14 +91,22 @@ start() {
   return 1
 }
 
+stop_one() {
+  local f="$1" pid
+  pid=$(cat "$f")
+  # axono 是 node 进程；先杀它的子进程（npx 的情况），再杀它本身
+  if alive "$pid"; then
+    pkill -TERM -P "$pid" 2>/dev/null
+    kill -INT "$pid" 2>/dev/null
+    local i
+    for i in {1..20}; do alive "$pid" || break; sleep 0.1; done
+  fi
+  rm -f -- "$f" "${f%.pid}.port" "${f%.pid}.ver"
+}
+
 stopall() {
-  local f pid
-  for f in "$RUN"/*.pid(N); do
-    pid=$(cat "$f")
-    # axono 是 node 进程；先杀它的子进程（npx 的情况），再杀它本身
-    alive "$pid" && { pkill -TERM -P "$pid" 2>/dev/null; kill -INT "$pid" 2>/dev/null; }
-    rm -f "$f" "${f%.pid}.port"
-  done
+  local f
+  for f in "$RUN"/*.pid(N); do stop_one "$f"; done
 }
 
 case "${1:-}" in
