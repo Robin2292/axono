@@ -13,16 +13,18 @@ Axono turns a folder of markdown files into a layered diagram. Each file is one 
 Needs Node.js 22 or newer. No global install is required:
 
 ```bash
-npx axono view .        # start the viewer for the project in this folder and open the browser
+npx @robin_z/axono view .        # start the viewer for the project in this folder and open the browser
 ```
+
+The package is published under the npm scope `@robin_z`; the command it provides is `axono`. To type `axono` directly, install it globally: `pnpm add -g @robin_z/axono` (or `npm i -g @robin_z/axono`), then `axono view .`.
 
 ## Viewer
 
 ```bash
-npx axono view <project>              # http://localhost:4173/, rebuilds and refreshes when files change
-npx axono view <project> --no-open    # don't open the browser
-npx axono check <project>             # validate; exit code 1 on errors
-npx axono build <project>             # write .axono/, including a static viewer you can open by double-clicking
+npx @robin_z/axono view <project>              # http://localhost:4173/, rebuilds and refreshes when files change
+npx @robin_z/axono view <project> --no-open    # don't open the browser
+npx @robin_z/axono check <project>             # validate; exit code 1 on errors
+npx @robin_z/axono build <project>             # write .axono/, including a static viewer you can open by double-clicking
 ```
 
 - **Structure view**: one part at a time, laid out automatically (ELK). Click a card for details, double-click to drill in; links to parts outside the current view stay collapsed until you hover or select a card.
@@ -32,14 +34,14 @@ npx axono build <project>             # write .axono/, including a static viewer
 
 ## MCP (for AI assistants)
 
-`npx axono mcp <project>` serves MCP tools over stdio: `overview`, `get_part`, `get_view`, `impact`, `search`, `check`, `create_part`, `update_part`. Writes are validated before and after, are atomic, and require the `base_hash` from the last read.
+`npx @robin_z/axono mcp <project>` serves MCP tools over stdio: `overview`, `get_part`, `get_view`, `impact`, `search`, `check`, `create_part`, `update_part`. Writes are validated before and after, are atomic, and require the `base_hash` from the last read.
 
 **Claude Code** — add `.mcp.json` to the root of your project:
 
 ```json
 {
   "mcpServers": {
-    "axono": { "command": "npx", "args": ["-y", "axono", "mcp", "."] }
+    "axono": { "command": "npx", "args": ["-y", "@robin_z/axono", "mcp", "."] }
   }
 }
 ```
@@ -69,11 +71,13 @@ MIT — see [LICENSE](LICENSE). Third-party licenses (React, React Flow, d3, elk
 用法（不需要全局安装，Node.js 22 以上）：
 
 ```bash
-npx axono view <项目>               # 打开 http://localhost:4173/ 并自动打开浏览器，改文件自动刷新；--no-open 不打开浏览器
-npx axono check <项目>              # 校验，有错误时退出码为 1
-npx axono build <项目>              # 生成 .axono/：index.json、index.md、views/、parts/，以及静态查看器 viewer/index.html（双击即可打开）
-npx axono show 精灵物种 -C <项目> --lod 1
+npx @robin_z/axono view <项目>               # 打开 http://localhost:4173/ 并自动打开浏览器，改文件自动刷新；--no-open 不打开浏览器
+npx @robin_z/axono check <项目>              # 校验，有错误时退出码为 1
+npx @robin_z/axono build <项目>              # 生成 .axono/：index.json、index.md、views/、parts/，以及静态查看器 viewer/index.html（双击即可打开）
+npx @robin_z/axono show 精灵物种 -C <项目> --lod 1
 ```
+
+npm 包名是 `@robin_z/axono`（`axono` 被 npm 判定和已有的 `hono` 太像，不能用），装好后的命令叫 `axono`。想直接敲 `axono`，就全局安装：`pnpm add -g @robin_z/axono`，之后 `axono view .`。
 
 开发（在源码仓库里）：
 
@@ -102,7 +106,7 @@ pnpm screenshots                               # 查看器截图 → viewer/scre
 
 ### 给 AI 用：MCP 服务器
 
-`npx axono mcp <项目>` 通过 stdio 提供 MCP 工具（不写路径时用环境变量 `AXONO_PROJECT`，再没有就用当前文件夹）。
+`npx @robin_z/axono mcp <项目>` 通过 stdio 提供 MCP 工具（不写路径时用环境变量 `AXONO_PROJECT`，再没有就用当前文件夹）。
 
 | 工具 | 作用 |
 | --- | --- |
@@ -124,7 +128,7 @@ pnpm screenshots                               # 查看器截图 → viewer/scre
   "mcpServers": {
     "axono": {
       "command": "npx",
-      "args": ["-y", "axono", "mcp", "."]
+      "args": ["-y", "@robin_z/axono", "mcp", "."]
     }
   }
 }
@@ -139,7 +143,7 @@ pnpm screenshots                               # 查看器截图 → viewer/scre
   "mcpServers": {
     "axono-myproject": {
       "command": "npx",
-      "args": ["-y", "axono", "mcp", "/绝对路径/到/你的部件项目"]
+      "args": ["-y", "@robin_z/axono", "mcp", "/绝对路径/到/你的部件项目"]
     }
   }
 }

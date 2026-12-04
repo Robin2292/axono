@@ -43,7 +43,7 @@ export function App() {
     return (
       <div className="fatal">
         <Icon name="info" />
-        <p>没有找到项目数据。用 <code>npx axono view &lt;项目文件夹&gt;</code> 打开查看器。</p>
+        <p>没有找到项目数据。用 <code>npx @robin_z/axono view &lt;项目文件夹&gt;</code> 打开查看器。</p>
         <small>{error}</small>
       </div>
     );

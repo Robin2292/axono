@@ -1,5 +1,5 @@
 {
-  "name": "axono",
+  "name": "@robin_z/axono",
   "version": "0.1.0",
   "description": "Domain-agnostic drill-down parts diagrams: one markdown file per part.",
   "keywords": [
