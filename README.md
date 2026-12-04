@@ -27,7 +27,8 @@ npx @robin_z/axono check <project>             # validate; exit code 1 on errors
 npx @robin_z/axono build <project>             # write .axono/, including a static viewer you can open by double-clicking
 ```
 
-- **Structure view**: one part at a time, laid out automatically (ELK). Click a card for details, double-click to drill in; links to parts outside the current view stay collapsed until you hover or select a card.
+- **Structure view**: one part at a time, laid out automatically (ELK). Click a card for details, double-click to drill in. Parts outside the current view sit beside it under "相关的其他分区", each joined by one faint summary line labelled ×N; hover or select a card to draw its individual links instead.
+- **Preview**: hover a card's child count or › to see a thumbnail of what's inside, with an Open button; click › to drill in directly (works on touch too). With the keyboard, Space toggles the preview of the focused card.
 - **Graph view** (`G`): every link in the current subtree, force-directed.
 - **Keyboard**: arrow keys move between cards, Enter opens and enters, Esc closes, Backspace goes up.
 - Everything runs on your machine; nothing is uploaded.
@@ -99,7 +100,8 @@ pnpm screenshots                               # 查看器截图 → viewer/scre
 - **结构图**：一个部件的视图（子部件、外部、上级、汇总连线），坐标来自引擎的 ELK 布局。触控板双指平移、捏合缩放，右下角放大、缩小、适配全图。单击看浮窗，双击进入子部件：镜头推近被点的卡片，再展开成下一屏的图框；返回时反过来。
 - **关系网**：当前部件整个子树的具体连接（不汇总），力导向布局在 Web Worker 里算。按 `G` 在两种视图间切换。
 - **键盘**：方向键在卡片间移动，Enter 打开浮窗，再按 Enter 进入，Esc 关浮窗，Backspace 回上一层。
-- **外部连线收起**：子视图里和外部的连线默认不画，外部卡片只显示连接数徽标；悬停卡片时画出和它相关的外部连线，点选（打开浮窗）后一直画着。外部连线不参与排版，外部卡片排在图框旁边，连线用绕开卡片的正交路径。根视图仍然画顶层之间的汇总线。
+- **外部分区和汇总线**：子视图里，外部卡片排在图框旁边，上方有小标题"相关的其他分区"；每张外部卡片始终有一条从图框边框连过去的汇总线，标"×条数"，比内部连线淡。具体的外部连线默认不画：悬停图框里的卡片（或悬停汇总线）时画出相关的具体连线，对应的汇总线淡下去；点选（打开浮窗）后一直画着。外部连线不参与排版，用绕开卡片的正交路径。根视图仍然画顶层之间的汇总线。
+- **悬停预览**：有子部件的卡片，悬停"子部件数"或右下角的"›"约 0.3 秒，弹出子视图的缩略图（不盖住卡片，靠近边缘时自动换到另一侧），右上角"打开"直接进入；移进预览时保持打开。点"›"直接进入（触屏也一样）。外部卡片右下角有同样的入口。键盘聚焦卡片时按 Space 显示或隐藏预览，Enter 照旧。
 - **线上标签**：只显示条数最多的一两项，其余收进"+N"，悬停看完整列表；标签不会压住任何卡片（含图框标题）。
 - **只有一个顶层部件**（如汽车）时，根视图直接显示它的子视图。
 - **实测布局**：卡片和标签按真实字体量宽度，在 Worker 里重跑 ELK；每条线两端各一个端口，多条线汇入同一方框时分开。
