@@ -17,9 +17,14 @@ echo "→ 编译应用"
 osacompile -s -o "$APP" "$HERE/Axono.applescript"
 cp "$HERE/launch.sh" "$APP/Contents/Resources/launch.sh"
 chmod +x "$APP/Contents/Resources/launch.sh"
-cp "$WORK/Axono.icns" "$APP/Contents/Resources/applet.icns"
+# 有 on open 处理器时 osacompile 生成的是"小滴"（droplet），图标取 droplet.icns 和 Assets.car；
+# 换成我们自己的图标文件，并删掉 Assets.car 和 CFBundleIconName，否则系统仍显示默认图标
+rm -f "$APP/Contents/Resources/"{applet,droplet}.icns "$APP/Contents/Resources/Assets.car"
+cp "$WORK/Axono.icns" "$APP/Contents/Resources/Axono.icns"
 
 PLIST="$APP/Contents/Info.plist"
+/usr/libexec/PlistBuddy -c "Set :CFBundleIconFile Axono" "$PLIST"
+/usr/libexec/PlistBuddy -c "Delete :CFBundleIconName" "$PLIST" 2>/dev/null || true
 /usr/libexec/PlistBuddy -c "Set :CFBundleName Axono" "$PLIST"
 /usr/libexec/PlistBuddy -c "Add :CFBundleDisplayName string Axono" "$PLIST" 2>/dev/null || true
 /usr/libexec/PlistBuddy -c "Add :CFBundleIdentifier string io.github.robin2292.axono" "$PLIST" 2>/dev/null \
