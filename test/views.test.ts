@@ -64,13 +64,15 @@ describe("rollup (§7.2)", () => {
     expect(v.internal.map((l) => l.key)).toEqual(["A#0"]);
   });
 
-  it("keeps both directions as separate edges", () => {
+  it("merges both directions into one edge per pair, counting the reverse ones in back", () => {
     const mm = makeModel([
       { id: "P" },
       { id: "A", parent: "P", links: [d("B")] },
-      { id: "B", parent: "P", links: [d("A")] },
+      { id: "B", parent: "P", links: [d("A"), d("A", "又")] },
     ]);
-    expect(pairs(computeView(mm, "P").edges)).toEqual(["A->B:1", "B->A:1"]);
+    const es = computeView(mm, "P").edges;
+    expect(pairs(es)).toEqual(["B->A:3"]);
+    expect([es[0].back, es[0].direct]).toEqual([1, 3]);
   });
 
   it("root view rolls up across top-level parts", () => {
@@ -161,7 +163,7 @@ describe("ancestor ↔ descendant and self-links (§7.3–§7.5)", () => {
     const v = computeView(mm, "区域");
     expect(v.externals.map((x) => [x.id, x.ancestor])).toEqual([["星球", true]]);
     // 区域 自己 ↔ 星球 的连接，内侧一端就是 区域（外框）
-    expect(pairs(v.externalEdges).sort()).toEqual(["区域->星球:1", "地点->星球:1", "星球->区域:1"]);
+    expect(pairs(v.externalEdges).sort()).toEqual(["区域->星球:2", "地点->星球:1"]);
   });
 });
 
@@ -237,7 +239,7 @@ describe("matrix (§7.5)", () => {
     expect(pairs(computeView(mm, ROOT).edges).sort()).toEqual(["偏好表->属性:1", "偏好表->特征:1", "属性->特征:4r"]);
   });
 
-  it("implicit links get their own edge (never merged with real links) and no ×count", () => {
+  it("implicit links share the pair's edge; an edge is implicit only when all its links are", () => {
     const m2 = makeModel([
       { id: "A", kind: "area" },
       { id: "属性", kind: "enum", parent: "A" },
@@ -248,10 +250,7 @@ describe("matrix (§7.5)", () => {
     // 行和列是同一个集合：只推出一条"行和列"
     expect(m2.links.filter((l) => l.implicit).map((l) => [l.key, m2.linkText(l), m2.inverseText(l)])).toEqual([["克制#matrix:both", "行和列：属性", "用本部件做行和列的表"]]);
     const es = computeView(m2, ROOT).edges.filter((e) => e.source === "B");
-    expect(es.map((e) => [e.id, e.implicit ?? false, edgeLabelText(e)])).toEqual([
-      ["e:B->A", false, "关联 ×1"],
-      ["e:B->A#matrix", true, "行和列：属性"],
-    ]);
+    expect(es.map((e) => [e.id, e.implicit ?? false, e.count, edgeLabelText(e)])).toEqual([["e:B->A", false, 2, ""]]);
     // 汇总了多张表时按行 / 列合并，不退回成类型名
     expect(implicitLabelText(["行：属性", "行：属性", "列：区域特征", "列：天气", "列：时间段"])).toBe("行：属性 · 列：区域特征、天气、时间段");
     expect(implicitLabelText(["列：a", "列：b", "列：c", "列：d"])).toBe("列：a、b 等 4 个");

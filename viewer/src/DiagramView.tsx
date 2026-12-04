@@ -153,7 +153,7 @@ function DiagramInner({ viewId }: { viewId: string }) {
         zIndex: 1,
         selectable: false,
         focusable: false,
-        data: { points: el.points, label: el.label, status: edgeStatus(e.links), rollup: e.rollup, count: e.count, direct: e.direct, implicit: e.implicit, collapsed, pinned: collapsed && !!selected && (e.source === selected || e.target === selected) },
+        data: { points: el.points, label: el.label, status: edgeStatus(e.links), rollup: e.rollup, count: e.count, direct: e.direct, back: e.back, ends: [app.nameOf(e.source), app.nameOf(e.target)], implicit: e.implicit, collapsed, pinned: collapsed && !!selected && (e.source === selected || e.target === selected) },
       });
       for (const [a, b] of [[s, t], [t, s]]) {
         rel(a, b);

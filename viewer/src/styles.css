@@ -633,3 +633,14 @@ table.matrix td.blank, .matrix-legend .blank { color: var(--muted); background: 
 .peek-skel { height: 132px; background: linear-gradient(90deg, var(--bg) 0%, var(--sunken) 50%, var(--bg) 100%); background-size: 200% 100%; animation: skel 1.1s linear infinite; display: grid; place-items: center; font-size: 12px; color: var(--muted); }
 .peek-skel.failed { animation: none; }
 @keyframes skel { to { background-position: -200% 0; } }
+
+/* 连线明细：按方向分组 */
+.link-group + .link-group { margin-top: 14px; }
+.link-group h4 { margin: 0 0 6px; font-size: 12px; font-weight: 600; color: var(--muted); display: flex; gap: 6px; align-items: baseline; }
+.link-group h4 .num { font-weight: 500; }
+.link-kind + .link-kind { margin-top: 10px; }
+.link-kind-head { display: flex; gap: 6px; align-items: baseline; font-size: 13px; font-weight: 600; margin: 2px 0 4px; }
+.link-kind-head .num { color: var(--muted); font-weight: 500; font-size: 12px; }
+.link-kind .link-arrow { width: 12px; height: 12px; color: var(--muted); flex: none; }
+.link-more { margin: 4px 0 0; padding: 4px 8px; border: 0; background: none; color: var(--accent); font: inherit; font-size: 12px; cursor: pointer; border-radius: 6px; }
+.link-more:hover { background: var(--accent-soft); }

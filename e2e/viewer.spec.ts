@@ -4,10 +4,19 @@ import { pathToFileURL } from "node:url";
 import { expect, test } from "@playwright/test";
 import { CAR, NOVA, node, route } from "./helpers";
 
-test("root view: large cards and rollup labels", async ({ page }) => {
+test("root view: large cards; rollup lines carry no counts and open a grouped detail", async ({ page }) => {
   await page.goto(NOVA);
   for (const id of ["世界", "精灵", "栖息偏好"]) await expect(node(page, id).locator(".card.tier-lg")).toBeVisible();
-  await expect(page.locator(".edge-label", { hasText: "偏好 ×15" })).toBeVisible();
+  // 一对部件一条线，汇总连接不在线上写"偏好 ×15"
+  await expect(page.locator(".edge-label", { hasText: "×" })).toHaveCount(0);
+  const ids = await page.locator(".react-flow__edge").evaluateAll((els) => els.map((e) => e.getAttribute("data-id")));
+  const pairs = ids.map((id) => id!.replace(/^e:/, "").split("->").sort().join("|"));
+  expect(new Set(pairs).size).toBe(pairs.length);
+  // 点线：明细按方向、再按连接文字分组
+  await page.goto(`${NOVA}#${encodeURIComponent(JSON.stringify({ view: "root", mode: "diagram", pops: [{ kind: "edge", view: "root", edge: ids.find((id) => id!.includes("精灵") && id!.includes("世界")) }] }))}`);
+  const pop = page.locator(".pop.top");
+  await expect(pop.locator(".link-group").first()).toBeVisible();
+  await expect(pop.locator(".link-kind-head", { hasText: "偏好" })).toContainText("15");
 });
 
 test("click opens a popover; a chip stacks another; Esc closes layer by layer", async ({ page }) => {
@@ -131,13 +140,8 @@ test("opening and closing a popover keeps the layout: same direction, same node 
   }
 });
 
-test("matrix-implied links: plain labels, their own dotted line, plain wording in the popover", async ({ page }) => {
+test("matrix-implied links: dotted line when a pair has only them, plain wording in the popover", async ({ page }) => {
   await page.goto(NOVA);
-  for (const text of ["行：属性", "列：区域特征"]) {
-    const label = page.locator(".edge-label.implicit", { hasText: text });
-    await expect(label).toBeVisible();
-    await expect(label).not.toContainText("×");
-  }
   await expect(page.locator(".pv-edge.implicit")).toHaveCount(2);
   await expect(page.locator(".edge-label", { hasText: "矩阵" })).toHaveCount(0);
   await page.goto(`${NOVA}#${encodeURIComponent(JSON.stringify({ view: "root", mode: "diagram", pops: [{ kind: "part", id: "属性", tab: "links", open: [] }] }))}`);

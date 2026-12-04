@@ -10,20 +10,25 @@ export interface EdgeLabel {
   count: number;
 }
 
-/** 视图里两个方框之间的一条线，背后可能是多条具体连接 */
+/**
+ * 视图里两个方框之间的一条线，背后可能是多条具体连接。
+ * 同一对方框只有一条线（不分方向）：source → target 是条数多的方向，back 是反方向的条数
+ */
 export interface ViewEdge {
   id: string;
   source: string;
   target: string;
-  /** 背后的具体连接条数 */
+  /** 背后的具体连接条数（两个方向合计） */
   count: number;
+  /** 其中 target → source 方向的条数；大于 0 时线的两头都有箭头 */
+  back: number;
   /** 其中两端正好就是这两个方框的连接条数 */
   direct: number;
   /** 是否包含来自子孙的连接（需要点开才能看到具体是哪些） */
   rollup: boolean;
   labels: EdgeLabel[];
   links: LinkRef[];
-  /** 背后全是矩阵推出的隐含连接：和真实连接分开成单独一条线，查看器画成淡的点线 */
+  /** 背后全是矩阵推出的隐含连接：查看器画成淡的点线 */
   implicit?: boolean;
 }
 
@@ -73,7 +78,7 @@ export interface PartView {
   children: L0[];
   /** §7.1：直接子部件之间的直接连接（含自连接） */
   internal: LinkRef[];
-  /** §7.1 + §7.2：子部件之间的线，同一对、同一方向只有一条（A ≠ B） */
+  /** §7.1 + §7.2：子部件之间的线，同一对只有一条（A ≠ B，不分方向） */
   edges: ViewEdge[];
   /** §7.3：外部方框 */
   externals: ExternalNode[];
@@ -87,38 +92,45 @@ export interface PartView {
   matrix?: MatrixData;
 }
 
-type Bucket = { source: string; target: string; links: Link[]; direct: number; implicit: boolean };
+type Bucket = { a: string; b: string; ab: number; firstAB: boolean; links: Link[]; direct: number };
 
 function addTo(map: Map<string, Bucket>, source: string, target: string, l: Link, direct: boolean) {
-  // 隐含连接（矩阵推出）单独成一条线，不和真实连接混在一起
-  const implicit = !!l.implicit;
-  const k = JSON.stringify([source, target, implicit]);
-  let b = map.get(k);
-  if (!b) map.set(k, (b = { source, target, links: [], direct: 0, implicit }));
-  b.links.push(l);
-  if (direct) b.direct++;
+  // §7.2：同一对方框只有一条线，两个方向合在一起
+  const [a, b] = source < target ? [source, target] : [target, source];
+  const k = JSON.stringify([a, b]);
+  let x = map.get(k);
+  if (!x) map.set(k, (x = { a, b, ab: 0, firstAB: source === a, links: [], direct: 0 }));
+  x.links.push(l);
+  if (source === a) x.ab++;
+  if (direct) x.direct++;
 }
 
 function toEdges(model: Model, map: Map<string, Bucket>, prefix: string): ViewEdge[] {
-  return [...map.values()].map((b) => {
+  return [...map.values()].map((x) => {
     const labels = new Map<string, EdgeLabel>();
-    for (const l of b.links) {
+    for (const l of x.links) {
       const text = model.linkText(l);
       const k = JSON.stringify([l.type, text]);
       const e = labels.get(k);
       if (e) e.count++;
       else labels.set(k, { text, type: l.type, count: 1 });
     }
+    // 方向取条数多的一边；一样多时取先出现的连接的方向
+    const ba = x.links.length - x.ab;
+    const forward = x.ab > ba || (x.ab === ba && x.firstAB);
+    const [source, target] = forward ? [x.a, x.b] : [x.b, x.a];
+    const implicit = x.links.every((l) => l.implicit);
     return {
-      id: `${prefix}:${b.source}->${b.target}${b.implicit ? "#matrix" : ""}`,
-      source: b.source,
-      target: b.target,
-      count: b.links.length,
-      direct: b.direct,
-      rollup: b.direct < b.links.length,
+      id: `${prefix}:${source}->${target}`,
+      source,
+      target,
+      count: x.links.length,
+      back: forward ? ba : x.ab,
+      direct: x.direct,
+      rollup: x.direct < x.links.length,
       labels: [...labels.values()],
-      links: b.links.map((l) => linkRef(model, l)),
-      ...(b.implicit ? { implicit: true } : {}),
+      links: x.links.map((l) => linkRef(model, l)),
+      ...(implicit ? { implicit: true } : {}),
     };
   });
 }

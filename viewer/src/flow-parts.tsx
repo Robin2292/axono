@@ -137,6 +137,10 @@ export type RoutedData = {
   rollup: boolean;
   count: number;
   direct: number;
+  /** 反方向的条数：大于 0 时两头都有箭头 */
+  back?: number;
+  /** 两端方框的名字，用于悬停提示 */
+  ends?: [string, string];
   /** 由矩阵规则推出的隐含连接：淡的点线 */
   implicit?: boolean;
   /** 和外部的连线：默认不画，悬停相关卡片时画出 */
@@ -190,10 +194,13 @@ export const RoutedEdge = memo(function RoutedEdge({ id, data }: EdgeProps<Route
       </>
     );
   }
+  const arrow = `url(#pv-arrow-${hover === "hl" ? "hl" : data.status})`;
+  const tip = data.ends ? `${data.ends[0]} ${data.back ? "↔" : "→"} ${data.ends[1]}：${data.count} 条连接${data.rollup ? `（直接 ${data.direct} 条）` : ""}，点击查看` : undefined;
   return (
     <>
       <g className={`pv-edge st-${data.status} ${data.implicit ? "implicit" : data.rollup ? "rollup" : "direct"} ${data.collapsed ? "collapsed" : ""} ${data.pinned ? "pinned" : ""} ${hover}`}>
-        <BaseEdge id={id} path={d} markerEnd={`url(#pv-arrow-${hover === "hl" ? "hl" : data.status})`} interactionWidth={16} />
+        {tip && <title>{tip}</title>}
+        <BaseEdge id={id} path={d} markerEnd={arrow} markerStart={data.back ? arrow : undefined} interactionWidth={16} style={{ strokeWidth: edgeWidth(data.count) }} />
         {hover === "hl" && <path d={d} className="edge-flow" />}
       </g>
       {lb && (
@@ -216,6 +223,11 @@ export const RoutedEdge = memo(function RoutedEdge({ id, data }: EdgeProps<Route
     </>
   );
 });
+
+/** 线宽随背后的连接条数变粗（对数增长，1 条 1.4px，8 条以上封顶 4.4px）：没有文字的汇总线靠它看出轻重 */
+export function edgeWidth(count: number): number {
+  return Math.round((1.4 + Math.min(3, Math.log2(Math.max(1, count)))) * 10) / 10;
+}
 
 /** 箭头：整页一份 */
 export const ArrowDefs = () => (

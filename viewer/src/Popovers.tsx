@@ -106,7 +106,7 @@ function PopShell({ p, k, n, leaving = false }: { p: Pop; k: number; n: number; 
 }
 
 function title(app: ReturnType<typeof useApp>, p: Pop): string {
-  return p.kind === "part" ? app.nameOf(p.id) : p.edge.replace(/^[ex]:/, "").replace("->", " → ");
+  return p.kind === "part" ? app.nameOf(p.id) : p.edge.replace(/^[ex]:/, "").split("->").map((id) => app.nameOf(id)).join(" — ");
 }
 
 function openPart(pops: Pop[], id: string) {
@@ -352,12 +352,37 @@ function EdgePop({ p }: { p: Extract<Pop, { kind: "edge" }> }) {
   const e: ViewEdge | undefined = v ? [...v.edges, ...v.externalEdges].find((x) => x.id === p.edge) : undefined;
   if (!v) return <div className="pop-body"><div className="skeleton"><i /><i /></div></div>;
   if (!e) return <div className="pop-body"><p className="empty">—</p></div>;
+  // 按方向分组：source → target 一组，反方向（back）一组；组内按文字归在一起
+  const inSub = (id: string, root: string) => {
+    for (let x: string | undefined = id; x; x = app.index.byId.get(x)?.parent) if (x === root) return true;
+    return false;
+  };
+  // 一端可能是另一端的祖先（上级）：从更具体的那端判断
+  const fwd = e.links.filter((l) => inSub(l.from, e.source) && !inSub(l.from, e.target));
+  const rev = e.links.filter((l) => !fwd.includes(l));
+  const group = (title: string, ls: typeof e.links) => {
+    if (ls.length === 0) return null;
+    // 组内按连接文字归类，条数多的在前："偏好 44"下面列"地面 → 高温"
+    const byText = new Map<string, typeof e.links>();
+    for (const l of ls) (byText.get(l.text) ?? byText.set(l.text, []).get(l.text)!).push(l);
+    const kinds = [...byText].sort((a, b) => b[1].length - a[1].length);
+    return (
+      <section className="link-group" key={title}>
+        <h4>
+          {title} <span className="num">{ls.length}</span>
+        </h4>
+        {kinds.map(([text, xs]) => (
+          <LinkKind key={text} text={text} links={xs} />
+        ))}
+      </section>
+    );
+  };
   return (
     <>
       <header className="pop-head">
         <div className="pop-title edge-title">
           <Other id={e.source} name={app.nameOf(e.source)} />
-          <Icon name="out" />
+          <Icon name={e.back ? "both" : "out"} />
           <Other id={e.target} name={app.nameOf(e.target)} />
         </div>
         <div className="stats two">
@@ -366,24 +391,48 @@ function EdgePop({ p }: { p: Extract<Pop, { kind: "edge" }> }) {
         </div>
       </header>
       <div className="pop-body">
-        <ul className="links">
-          {e.links.map((l) => (
-            <li key={l.key} className={`link st-${l.status || "v1"}${l.implicit ? " implicit" : ""}`}>
-              <span className="link-main">
-                <Other id={l.from} name={app.nameOf(l.from)} />
-                <span className="link-text">{l.text}</span>
-                <Other id={l.to} name={app.nameOf(l.to)} />
-              </span>
-              <span className="link-meta">
-                {l.value && <span className={`value v-${l.value}`}>{l.value}</span>}
-                {l.implicit && <Icon name="implicit" label="由矩阵推出" />}
-                {l.status && l.status !== "v1" && <StatusIcon status={l.status} label={app.statusLabel(l.status)} />}
-              </span>
-            </li>
-          ))}
-        </ul>
+        {group(`${app.nameOf(e.source)} → ${app.nameOf(e.target)}`, fwd)}
+        {group(`${app.nameOf(e.target)} → ${app.nameOf(e.source)}`, rev)}
       </div>
     </>
+  );
+}
+
+const FOLD_AT = 8;
+
+/** 连线明细里的一类连接：标题是连接文字和条数，下面列两端；超过 FOLD_AT 条时先收起 */
+function LinkKind({ text, links }: { text: string; links: ViewEdge["links"] }) {
+  const app = useApp();
+  const [all, setAll] = useState(links.length <= FOLD_AT + 2);
+  const shown = all ? links : links.slice(0, FOLD_AT);
+  return (
+    <div className="link-kind">
+      <div className="link-kind-head">
+        <span className="link-text">{text}</span>
+        <span className="num">{links.length}</span>
+      </div>
+      <ul className="links">
+        {shown.map((l) => (
+          <li key={l.key} className={`link st-${l.status || "v1"}${l.implicit ? " implicit" : ""}`}>
+            <span className="link-main">
+              <Other id={l.from} name={app.nameOf(l.from)} />
+              <Icon name="out" className="link-arrow" />
+              <Other id={l.to} name={app.nameOf(l.to)} />
+            </span>
+            <span className="link-meta">
+              {l.value && <span className={`value v-${l.value}`}>{l.value}</span>}
+              {l.implicit && <Icon name="implicit" label="由矩阵推出" />}
+              {l.status && l.status !== "v1" && <StatusIcon status={l.status} label={app.statusLabel(l.status)} />}
+            </span>
+          </li>
+        ))}
+      </ul>
+      {!all && (
+        <button type="button" className="link-more" onClick={() => setAll(true)}>
+          展开其余 {links.length - FOLD_AT} 条
+        </button>
+      )}
+    </div>
   );
 }
 

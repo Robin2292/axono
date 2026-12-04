@@ -20,6 +20,7 @@ export const ICONS: Record<string, string> = {
   back: '<path d="M10 3.5 5.5 8l4.5 4.5"/>',
   out: '<path d="M2.5 8h10M9 4.5 12.5 8 9 11.5"/>',
   in: '<path d="M13.5 8h-10M7 4.5 3.5 8 7 11.5"/>',
+  both: '<path d="M3 8h10M5.8 5.2 3 8l2.8 2.8M10.2 5.2 13 8l-2.8 2.8"/>',
   self: '<path d="M4.6 11.2A4.6 4.6 0 1 1 11.6 11"/><path d="M11.8 7.8v3.4H8.4"/>',
   implicit: '<path d="M2 8h12" stroke-dasharray="1.4 2.4"/><circle cx="2.6" cy="8" r="1.3" fill="currentColor"/><circle cx="13.4" cy="8" r="1.3" fill="currentColor"/>',
   up: '<path d="M8 13.5V3M4.2 6.8 8 3l3.8 3.8"/>',

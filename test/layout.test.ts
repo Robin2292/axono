@@ -54,7 +54,7 @@ describe("layout (ELK smoke test)", () => {
     for (const e of all) {
       const el = lay.edges[e.id];
       expect(el.points.length, e.id).toBeGreaterThanOrEqual(2);
-      expect(el.label?.text).toBe(edgeLabelText(e));
+      expect(el.label?.text ?? "").toBe(edgeLabelText(e));
     }
   });
 
@@ -64,23 +64,24 @@ describe("layout (ELK smoke test)", () => {
     expect(Object.keys(lay.nodes).sort()).toEqual(["外部服务", "系统"]);
   });
 
-  it("edge label text: verb for direct links, ×count for rollups", () => {
+  it("edge label text: verb for direct links, nothing for pure rollups", () => {
     const v = computeView(m, "系统");
     const byId = Object.fromEntries([...v.edges, ...v.externalEdges].map((e) => [e.id, edgeLabelText(e)]));
     expect(byId["e:A->B"]).toBe("调用");
-    expect(byId["x:C->外部服务"]).toBe("请求 ×1");
+    expect(byId["x:C->外部服务"]).toBe("");
   });
 
-  it("groups by link type when an edge has more than 2 different labels", () => {
+  it("only direct links are written on the line; links from descendants are left to the detail", () => {
     const mm = makeModel([
       { id: "P" },
       { id: "A", parent: "P", links: [d("B", "甲"), d("B", "乙")] },
       { id: "a1", parent: "A", links: [d("B", "丙"), { to: "B", type: "contains" }] },
-      { id: "B", parent: "P" },
+      { id: "B", parent: "P", links: [d("A", "甲")] },
     ]);
     const e = computeView(mm, "P").edges[0];
     expect(e.labels).toHaveLength(4);
-    expect(edgeLabelText(e, (t) => ({ relates: "关联", contains: "包含" })[t] ?? t)).toBe("关联 ×3 · 包含 ×1");
+    expect([e.source, e.target, e.count, e.back, e.direct]).toEqual(["A", "B", 5, 1, 3]);
+    expect(edgeLabelText(e)).toBe("甲 ×2 · 乙");
   });
 
   it("is deterministic", async () => {
@@ -135,7 +136,7 @@ describe("layout (ELK smoke test)", () => {
       const lay = await layoutView(v);
       const f = lay.frame!;
       const ancEdges = v.externalEdges.filter((e) => e.source === "星球" || e.target === "星球" || e.source === "星系" || e.target === "星系");
-      expect(ancEdges.map((e) => e.id).sort()).toEqual(["x:区域->星球", "x:地点丙->星系", "x:地点甲->星球", "x:星球->区域"].sort());
+      expect(ancEdges.map((e) => e.id).sort()).toEqual(["x:区域->星球", "x:地点丙->星系", "x:地点甲->星球"].sort());
       for (const e of ancEdges) {
         const pts = lay.edges[e.id].points;
         expect(pts.length, e.id).toBeGreaterThanOrEqual(2);
@@ -146,7 +147,7 @@ describe("layout (ELK smoke test)", () => {
         expect(onBorder(end, box(e.target)), `${e.id} end`).toBe(true);
         // 正交：每一段要么水平要么竖直
         for (let k = 1; k < pts.length; k++) expect(pts[k].x === pts[k - 1].x || pts[k].y === pts[k - 1].y, e.id).toBe(true);
-        expect(lay.edges[e.id].label?.text).toBeTruthy();
+        expect(lay.edges[e.id].label?.text ?? "").toBe(edgeLabelText(e));
       }
       // P 自己连向上级：起点在图框上边
       expect(lay.edges["x:区域->星球"].points[0].y).toBe(f.y);
@@ -177,7 +178,10 @@ describe("inline labels", () => {
     const lay = await layoutView(v, { inlineLabels: true });
     for (const e of [...v.edges, ...v.externalEdges]) {
       const el = lay.edges[e.id];
-      expect(el.label, e.id).toBeDefined();
+      if (!edgeLabelText(e)) {
+        expect(el.label, e.id).toBeUndefined();
+        continue;
+      }
       const cx = el.label!.x + el.label!.width / 2;
       const cy = el.label!.y + el.label!.height / 2;
       const onSegment = el.points.some((p, k) => {
@@ -196,7 +200,7 @@ describe("inline labels spacing", () => {
     for (const direction of ["RIGHT", "DOWN"] as const) {
       const lay = await layoutView(v, { inlineLabels: true, direction, sizes: { layerSpacing: 20 } });
       const boxes = [...Object.values(lay.nodes)];
-      for (const [id, el] of Object.entries(lay.edges)) for (const b of boxes) expect(overlap(el.label!, b), `${direction} ${id}`).toBe(false);
+      for (const [id, el] of Object.entries(lay.edges)) if (el.label) for (const b of boxes) expect(overlap(el.label, b), `${direction} ${id}`).toBe(false);
     }
   });
 });
@@ -227,7 +231,7 @@ describe("inline labels avoid boxes and each other", () => {
     ]);
     for (const direction of ["RIGHT", "DOWN"] as const) {
       const lay = await layoutView(computeView(mm, "P"), { inlineLabels: true, direction });
-      const labels = Object.values(lay.edges).map((e) => e.label!);
+      const labels = Object.values(lay.edges).flatMap((e) => (e.label ? [e.label] : []));
       for (const l of labels) for (const b of Object.values(lay.nodes)) expect(overlap(l, b), direction).toBe(false);
       for (let i = 0; i < labels.length; i++) for (let j = i + 1; j < labels.length; j++) expect(overlap(labels[i], labels[j]), direction).toBe(false);
     }
@@ -323,28 +327,16 @@ describe("collapsed external links (viewer profile)", () => {
   });
 
   it("long labels keep the top one or two items by count; the rest go into +N with the full list", () => {
-    const e = {
-      id: "x",
-      source: "a",
-      target: "b",
-      count: 42,
-      direct: 0,
-      rollup: true,
-      links: [],
-      labels: [
-        { text: "可以通过", type: "passes", count: 5 },
-        { text: "偏好", type: "prefers", count: 30 },
-        { text: "天气加成", type: "weather-bonus", count: 5 },
-        { text: "时间加成", type: "time-bonus", count: 2 },
-      ],
-    };
-    const names: Record<string, string> = { passes: "可以通过", prefers: "偏好", "weather-bonus": "天气加成", "time-bonus": "时间加成" };
-    const r = edgeLabel(e, (t) => names[t]);
+    const l = (text: string, k: number) => ({ key: `a#${k}`, from: "a", to: "b", type: "relates", text });
+    const base = { id: "x", source: "a", target: "b", back: 0, direct: 0, rollup: false, labels: [] };
+    const links = [...Array.from({ length: 30 }, (_, k) => l("偏好", k)), ...Array.from({ length: 5 }, (_, k) => l("可以通过", 30 + k)), l("天气加成", 40), l("时间加成", 41)];
+    const e = { ...base, count: links.length, direct: links.length, links };
+    const r = edgeLabel(e);
     expect(r.text).toBe("偏好 ×30 · 可以通过 ×5 +2");
-    expect(r.full).toBe("偏好 ×30\n可以通过 ×5\n天气加成 ×5\n时间加成 ×2");
-    expect(edgeLabel({ ...e, labels: e.labels.slice(0, 2) })).toEqual({ text: "偏好 ×30 · 可以通过 ×5" });
+    expect(r.full).toBe("偏好 ×30\n可以通过 ×5\n天气加成\n时间加成");
     // 两项连起来太长时只显示一项
-    const long = edgeLabel({ ...e, labels: [{ text: "头目时附带", type: "relates", count: 1 }, { text: "野外物种至少一个", type: "relates", count: 1 }] });
-    expect(long.text).toBe("头目时附带 ×1 +1");
+    const long = edgeLabel({ ...e, links: [l("头目时附带", 0), l("野外物种至少一个", 1)] });
+    expect(long.text).toBe("头目时附带 +1");
   });
+
 });

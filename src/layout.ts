@@ -99,12 +99,12 @@ function nodeWidth(S: LayoutSizes, name: string, hasStatus = false, hasTag = fal
   return Math.round(Math.min(S.nodeMaxWidth, Math.max(S.nodeMinWidth, w)));
 }
 
-/** 线上最多列几种不同的文字；再多就按连接类型汇总 */
+/** 线上最多列几种不同的文字 */
 export const MAX_EDGE_LABELS = 2;
 
 /**
- * 线上的文字：直接连接写动词；汇总连接写"动词 ×条数"。
- * 不同文字超过 MAX_EDGE_LABELS 种时，改按连接类型汇总（"关联 ×5 · 偏好 ×17"），具体文字仍在 edge.labels 里
+ * 线上的文字：只写两端正好是这两个方框的直接连接（"驻守""拥有"）；来自子孙的汇总连接不写字，
+ * 只用线的粗细表示条数，点开线才列出具体是哪些——"涉及 ×6 · 关联 ×3"这种计数看不出意思
  */
 export function edgeLabelText(e: ViewEdge, typeLabel: (type: string) => string = (t) => t): string {
   return edgeLabel(e, typeLabel).text;
@@ -113,25 +113,27 @@ export function edgeLabelText(e: ViewEdge, typeLabel: (type: string) => string =
 /** 标签文字过长时只留最主要的一项（按显示宽度，汉字算 2） */
 const LABEL_MAX_UNITS = 26;
 
+/** 两端正好是这条线两头方框的连接 */
+export function directLinks(e: ViewEdge) {
+  return e.links.filter((l) => (l.from === e.source && l.to === e.target) || (l.from === e.target && l.to === e.source));
+}
+
 /**
- * 线上的文字和完整列表：按条数从多到少，最多显示 MAX_EDGE_LABELS 项，其余收进"+N"；
- * 两项连起来太长时只显示一项。full 只在截短时给出（每项一行，按具体文字列全）
+ * 线上的文字和完整列表：直接连接的文字按条数从多到少，最多显示 MAX_EDGE_LABELS 项，其余收进"+N"；
+ * 两项连起来太长时只显示一项。full 只在截短时给出（每项一行）。没有直接连接时 text 为空，不画标签
  */
-export function edgeLabel(e: ViewEdge, typeLabel: (type: string) => string = (t) => t): { text: string; full?: string } {
-  if (e.implicit) return { text: implicitLabelText(e.labels.map((l) => l.text)) };
-  const fmt = (l: { text: string; type: string; count: number }) => (l.type !== "matrix" && (e.rollup || l.count > 1) ? `${l.text} ×${l.count}` : l.text);
-  const byCount = <T extends { count: number }>(xs: T[]) => xs.map((x, k) => ({ x, k })).sort((a, b) => b.x.count - a.x.count || a.k - b.k).map((p) => p.x);
-  let items = e.labels;
-  if (items.length > MAX_EDGE_LABELS) {
-    const byType = new Map<string, number>();
-    for (const l of items) byType.set(l.type, (byType.get(l.type) ?? 0) + l.count);
-    items = [...byType].map(([type, count]) => ({ type, text: typeLabel(type), count }));
-  }
-  const shown = byCount(items).map(fmt);
+export function edgeLabel(e: ViewEdge, _typeLabel: (type: string) => string = (t) => t): { text: string; full?: string } {
+  const ds = directLinks(e);
+  if (ds.length === 0) return { text: "" };
+  const real = ds.filter((l) => !l.implicit);
+  if (real.length === 0) return { text: implicitLabelText(ds.map((l) => l.text)) };
+  const counts = new Map<string, number>();
+  for (const l of real) counts.set(l.text, (counts.get(l.text) ?? 0) + 1);
+  const shown = [...counts].map(([text, count], k) => ({ text, count, k })).sort((a, b) => b.count - a.count || a.k - b.k).map((x) => (x.count > 1 ? `${x.text} ×${x.count}` : x.text));
   let n = Math.min(MAX_EDGE_LABELS, shown.length);
   if (n > 1 && textWidth(shown.slice(0, n).join(" · ")) > LABEL_MAX_UNITS) n = 1;
   if (n === shown.length) return { text: shown.join(" · ") };
-  return { text: `${shown.slice(0, n).join(" · ")} +${shown.length - n}`, full: byCount(e.labels).map(fmt).join("\n") };
+  return { text: `${shown.slice(0, n).join(" · ")} +${shown.length - n}`, full: shown.join("\n") };
 }
 
 /** 隐含连接（"行：属性""列：天气"……）按"行 / 列"合并成"列：区域特征、天气"；超过 3 个写"等 N 个" */
@@ -158,6 +160,7 @@ export async function layoutView(view: PartView, opts: LayoutOptions = {}): Prom
   const routing = opts.edgeRouting ?? "ORTHOGONAL";
   const label = (e: ViewEdge) => {
     const { text, full } = edgeLabel(e, (t) => opts.typeLabels?.[t] ?? t);
+    if (!text) return [];
     return [{ id: `${e.id}:label`, text, full, width: opts.measured?.labels?.[e.id]?.width ?? Math.round(textWidth(text) * S.labelPxPerUnit + S.labelPadding), height: opts.measured?.labels?.[e.id]?.height ?? S.labelHeight }];
   };
   const collapse = !!opts.collapseExternal && !!view.focus;
@@ -197,7 +200,7 @@ export async function layoutView(view: PartView, opts: LayoutOptions = {}): Prom
     .map((x) => withPorts({ id: `n:${x.id}`, width: m[x.id]?.width ?? nodeWidth(S, x.name, !!x.status, true), height: m[x.id]?.height ?? S.externalHeight }));
 
   // 标签嵌在线上时，横排的层间距至少要放得下最宽的标签（竖排时标签在竖线段上，只占一行高）
-  const maxLabelW = Math.max(0, ...[...view.edges, ...(collapse ? [] : view.externalEdges)].map((e) => label(e)[0].width));
+  const maxLabelW = Math.max(0, ...[...view.edges, ...(collapse ? [] : view.externalEdges)].map((e) => label(e)[0]?.width ?? 0));
   const layerSpacing = opts.inlineLabels && direction === "RIGHT" ? Math.max(S.layerSpacing, maxLabelW + 24) : S.layerSpacing;
   const common = {
     "elk.algorithm": "layered",
@@ -273,7 +276,7 @@ export async function layoutView(view: PartView, opts: LayoutOptions = {}): Prom
       const el: EdgeLayout = { points: pts };
       const lb = e.labels?.[0];
       if (lb) {
-        const full = label(view.edges.find((x) => x.id === e.id) ?? view.externalEdges.find((x) => x.id === e.id)!)[0].full;
+        const full = label(view.edges.find((x) => x.id === e.id) ?? view.externalEdges.find((x) => x.id === e.id)!)[0]?.full;
         el.label = { text: lb.text ?? "", ...box(lb as ElkNode), ...(full ? { full } : {}) };
       }
       result.edges[e.id] = el;
@@ -310,8 +313,8 @@ export async function layoutView(view: PartView, opts: LayoutOptions = {}): Prom
         summariesPlaced = true;
       }
       const el = result.edges[e.id];
-      if (el && el.points.length >= 2) {
-        const lb = label(e)[0];
+      const lb = label(e)[0];
+      if (el && el.points.length >= 2 && lb) {
         const box = placeLabel(el.points, lb.width, lb.height, cards, labels);
         el.label = { text: lb.text, ...box, ...(lb.full ? { full: lb.full } : {}) };
         labels.push(grow(box, 4));
@@ -732,13 +735,15 @@ function placeAncestors(
     // 去掉重复点
     const path = pts.filter((p, k) => k === 0 || p.x !== pts[k - 1].x || p.y !== pts[k - 1].y);
     const lb = label(e)[0];
-    const lx = last.x === ax ? ax + 6 : Math.min(last.x, ax) + 6;
-    const ly = last.x === ax ? (frame.y + anc.y + anc.height) / 2 - lb.height / 2 : chanY - lb.height - 2;
     result.edges[e.id] = {
       // 方向和连接一致：内侧 → 上级时自下而上，上级 → 内侧时反过来
       points: e.target === ancId ? path : [...path].reverse(),
-      label: { text: lb.text, x: r(lx), y: r(ly), width: lb.width, height: lb.height },
     };
+    if (lb) {
+      const lx = last.x === ax ? ax + 6 : Math.min(last.x, ax) + 6;
+      const ly = last.x === ax ? (frame.y + anc.y + anc.height) / 2 - lb.height / 2 : chanY - lb.height - 2;
+      result.edges[e.id].label = { text: lb.text, x: r(lx), y: r(ly), width: lb.width, height: lb.height };
+    }
   });
 }
 

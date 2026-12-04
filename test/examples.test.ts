@@ -45,7 +45,8 @@ describe("examples/car", () => {
     const v = views["汽车"];
     expect(v.edges.map((e) => [e.source, e.target, e.count, e.rollup])).toEqual([["动力总成", "底盘", 1, true]]);
     expect(v.edges[0].links[0]).toMatchObject({ from: "变速箱", to: "传动轴" });
-    expect(v.layout.edges[v.edges[0].id].label?.text).toBe("驱动 ×1");
+    // 汇总连接不在线上写字（点开线看明细）
+    expect(v.layout.edges[v.edges[0].id].label).toBeUndefined();
     for (const c of v.children) expect(v.layout.nodes[c.id]).toBeDefined();
     expect(await readFile(path.join(out, "index.md"), "utf8")).toContain("- **汽车** [总成]");
   });
@@ -67,7 +68,7 @@ describe("build output for the viewer (on-demand loading)", () => {
     expect(rule.matrix.blank).toBe("不出现");
     for (const v of Object.values(views)) {
       expect(Object.keys(v.layouts ?? {}).sort()).toEqual(["DOWN", "RIGHT"]);
-      for (const e of Object.values(v.layouts!.RIGHT!.edges)) expect(e.label).toBeDefined();
+      for (const e of Object.values(v.layouts!.RIGHT!.edges)) expect(e.points.length).toBeGreaterThanOrEqual(2);
     }
     // 根视图用大卡片
     const rootBox = Object.values(views.root.layout.nodes)[0];
