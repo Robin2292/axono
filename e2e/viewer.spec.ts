@@ -109,6 +109,8 @@ test("static viewer from axono build opens over file://", async ({ page }) => {
   await expect(node(page, "动力总成")).toBeVisible();
   await node(page, "底盘").click();
   await expect(page.locator(".pop.top h2")).toHaveText("底盘");
+  // 没有本机服务：只有"复制引用"，没有"在编辑器中打开"
+  await expect(page.locator(".pop.top .pop-actions .btn")).toHaveCount(1);
 });
 
 test("opening and closing a popover keeps the layout: same direction, same node positions; the card stays visible", async ({ page }) => {
@@ -333,4 +335,22 @@ test("logo opens the view switcher: search, keyboard, current view highlighted; 
   await page.locator(".ov-search input").fill("精灵");
   await cards.filter({ has: page.locator(".ov-name", { hasText: /^精灵$/ }) }).click();
   await expect.poll(async () => (await route(page)).view).toBe("精灵");
+});
+
+test("part popover: 在编辑器中打开 asks the local server; 复制引用 copies [[id]]", async ({ page, context }) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await page.goto(`${NOVA}#${encodeURIComponent(JSON.stringify({ view: "root", mode: "diagram", pops: [{ kind: "part", id: "精灵", tab: "summary", open: [] }] }))}`);
+  const pop = page.locator(".pop.top");
+  // 不真的打开编辑器：拦下请求，只检查发出去的是什么
+  let asked = "";
+  await page.route("**/open?*", (r) => {
+    asked = `${r.request().method()} ${new URL(r.request().url()).searchParams.get("id")} ${r.request().headers()["x-axono"]}`;
+    return r.fulfill({ status: 204 });
+  });
+  await pop.locator(".pop-actions .btn", { hasText: "在编辑器中打开" }).click();
+  await expect(pop.locator(".pop-actions-note")).toHaveText("已在编辑器中打开");
+  expect(asked).toBe("POST 精灵 1");
+  await pop.locator(".pop-actions .btn", { hasText: "复制引用" }).click();
+  await expect(pop.locator(".pop-actions-note")).toHaveText("已复制 [[精灵]]");
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe("[[精灵]]");
 });

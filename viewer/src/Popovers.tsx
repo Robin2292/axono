@@ -1,7 +1,7 @@
 // 浮窗：部件（L1 + 正文 L2 + 矩阵）和连线（背后的具体连接）。按需加载；叠层时下层缩小变暗；手机上是可以下拉关闭的抽屉
 import { memo, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { useApp } from "./context";
-import { loadPart, loadView } from "./data";
+import { STATIC, loadPart, loadView } from "./data";
 import { Icon, KindIcon, StatusIcon } from "./icons";
 import { renderMarkdown } from "./markdown";
 import { navigate, useRoute, type Pop } from "./store";
@@ -191,6 +191,7 @@ const PartPop = memo(function PartPop({ p, isTop }: { p: Extract<Pop, { kind: "p
           <StatusIcon status={idx.status} label={app.statusLabel(idx.status)} />
         </div>
         <p className="pop-summary">{idx.summary}</p>
+        <PartActions id={p.id} file={idx.file} />
         {enter && (
           <button type="button" className="btn primary enter-btn" onClick={() => navigate({ view: p.id, pops: [] })} disabled={!isTop}>
             进入
@@ -395,6 +396,62 @@ function EdgePop({ p }: { p: Extract<Pop, { kind: "edge" }> }) {
         {group(`${app.nameOf(e.target)} → ${app.nameOf(e.source)}`, rev)}
       </div>
     </>
+  );
+}
+
+/** 复制文字：优先用剪贴板 API，不可用时（例如双击打开的静态查看器）退回到选中文字复制 */
+async function copyText(text: string): Promise<boolean> {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    const ta = document.createElement("textarea");
+    ta.value = text;
+    ta.style.position = "fixed";
+    ta.style.opacity = "0";
+    document.body.append(ta);
+    ta.select();
+    const ok = document.execCommand("copy");
+    ta.remove();
+    return ok;
+  }
+}
+
+/**
+ * 浮窗里的两个小按钮：在编辑器中打开这个部件的 .md（由本机的 axono view 打开，静态查看器里没有），
+ * 复制引用 [[id]]（粘贴给 AI，或写进别的部件正文）
+ */
+function PartActions({ id, file }: { id: string; file: string }) {
+  const [note, setNote] = useState("");
+  const flash = (t: string) => {
+    setNote(t);
+    setTimeout(() => setNote(""), 1600);
+  };
+  const open = async () => {
+    try {
+      const r = await fetch(`open?id=${encodeURIComponent(id)}`, { method: "POST", headers: { "x-axono": "1" } });
+      flash(r.ok ? "已在编辑器中打开" : "打开失败");
+    } catch {
+      flash("打开失败");
+    }
+  };
+  const ref = `[[${id}]]`;
+  return (
+    <div className="pop-actions">
+      {!STATIC && (
+        <button type="button" className="btn ghost small" onClick={open} title={`用编辑器打开 ${file}（可以用环境变量 AXONO_EDITOR 指定编辑器）`}>
+          <Icon name="doc" />
+          在编辑器中打开
+        </button>
+      )}
+      <button type="button" className="btn ghost small" onClick={async () => flash((await copyText(ref)) ? `已复制 ${ref}` : "复制失败")} title={`复制 ${ref}，粘贴给 AI 或写进别的部件`}>
+        <Icon name="copy" />
+        复制引用
+      </button>
+      <span className="pop-actions-note" role="status">
+        {note}
+      </span>
+    </div>
   );
 }
 

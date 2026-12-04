@@ -4,18 +4,19 @@ import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { type DataServer, createDataServer, safeJoin } from "../src/serve.js";
+import { type DataServer, createDataServer, editorCommand, safeJoin } from "../src/serve.js";
 
 const EXAMPLES = path.resolve(import.meta.dirname, "../examples");
 let dir = "";
 let data: DataServer;
 let server: Server;
 let base = "";
+const opened: string[] = [];
 
 beforeAll(async () => {
   dir = await mkdtemp(path.join(tmpdir(), "axono-serve-"));
   await cp(path.join(EXAMPLES, "car"), dir, { recursive: true, filter: (src) => !src.includes(".axono") && !src.includes(".partscope") });
-  data = await createDataServer(dir);
+  data = await createDataServer(dir, { open: async (f) => void opened.push(f) });
   server = createServer((req, res) => data.middleware(req, res, () => res.writeHead(418).end()));
   await new Promise<void>((r) => server.listen(0, "127.0.0.1", () => r()));
   base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
@@ -24,6 +25,24 @@ afterAll(async () => {
   data.close();
   server.close();
   await rm(dir, { recursive: true, force: true });
+});
+
+describe("open in editor", () => {
+  it("opens a known part's file on POST with the header; refuses anything else", async () => {
+    const post = (id: string, headers: Record<string, string> = { "x-axono": "1" }) => fetch(`${base}/open?id=${encodeURIComponent(id)}`, { method: "POST", headers });
+    expect((await post("车轮")).status).toBe(204);
+    expect(opened.at(-1)).toBe(path.join(dir, "parts", "车轮.md"));
+    expect((await post("不存在")).status).toBe(404);
+    expect((await post("车轮", {})).status).toBe(403);
+    expect((await fetch(`${base}/open?id=车轮`)).status).toBe(403);
+    expect(opened).toHaveLength(1);
+  });
+  it("uses AXONO_EDITOR when set, otherwise the system's default app", () => {
+    expect(editorCommand("/p/a.md", { AXONO_EDITOR: "code -r" }, "darwin")).toEqual(["code", ["-r", "/p/a.md"]]);
+    expect(editorCommand("/p/a.md", {}, "darwin")).toEqual(["open", ["/p/a.md"]]);
+    expect(editorCommand("/p/a.md", {}, "linux")).toEqual(["xdg-open", ["/p/a.md"]]);
+    expect(editorCommand("C:/a.md", {}, "win32")).toEqual(["cmd", ["/c", "start", "", "C:/a.md"]]);
+  });
 });
 
 describe("data server", () => {

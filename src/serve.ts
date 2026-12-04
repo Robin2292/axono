@@ -1,5 +1,6 @@
 // 查看器的数据服务：构建、提供 /data/*（即 .axono/ 里的生成物）、监听源文件变化后重建，并通过 SSE 通知查看器
 // axono view 和查看器的 Vite 开发服务器共用这个中间件
+import { spawn } from "node:child_process";
 import { watch, type FSWatcher } from "node:fs";
 import { readFile, stat } from "node:fs/promises";
 import type { IncomingMessage, ServerResponse } from "node:http";
@@ -41,6 +42,35 @@ const TYPES: Record<string, string> = {
 };
 export const contentType = (file: string) => TYPES[path.extname(file)] ?? "application/octet-stream";
 
+/**
+ * 用什么命令打开一个文件：设了 AXONO_EDITOR 就用它（例如 `code`、`cursor`、`subl -n`，按空格拆成命令和参数），
+ * 否则用系统默认程序（macOS `open`，Windows `start`，其余 `xdg-open`）
+ */
+export function editorCommand(file: string, env: NodeJS.ProcessEnv = process.env, platform: NodeJS.Platform = process.platform): [string, string[]] {
+  const custom = env.AXONO_EDITOR?.trim();
+  if (custom) {
+    const [cmd, ...args] = custom.split(/\s+/);
+    return [cmd, [...args, file]];
+  }
+  if (platform === "darwin") return ["open", [file]];
+  if (platform === "win32") return ["cmd", ["/c", "start", "", file]];
+  return ["xdg-open", [file]];
+}
+
+function openFile(file: string): Promise<void> {
+  const [cmd, args] = editorCommand(file);
+  return new Promise((resolve, reject) => {
+    const child = spawn(cmd, args, { detached: true, stdio: "ignore" });
+    child.once("error", reject);
+    child.once("spawn", () => {
+      child.unref();
+      resolve();
+    });
+  });
+}
+
+const LOOPBACK = new Set(["127.0.0.1", "::1", "::ffff:127.0.0.1"]);
+
 /** 把 URL 路径安全地映射到某个目录下的文件；越界返回 undefined */
 export function safeJoin(root: string, urlPath: string): string | undefined {
   let rel: string;
@@ -53,7 +83,10 @@ export function safeJoin(root: string, urlPath: string): string | undefined {
   return full === root || full.startsWith(root + path.sep) ? full : undefined;
 }
 
-export async function createDataServer(projectDir: string, opts: { log?: (msg: string) => void; watch?: boolean; warmUp?: boolean } = {}): Promise<DataServer> {
+export async function createDataServer(
+  projectDir: string,
+  opts: { log?: (msg: string) => void; watch?: boolean; warmUp?: boolean; /** 测试用：替换"用编辑器打开文件" */ open?: (file: string) => Promise<void> } = {},
+): Promise<DataServer> {
   const root = path.resolve(projectDir);
   const outDir = path.join(root, OUT_DIR);
   const log = opts.log ?? (() => {});
@@ -160,6 +193,25 @@ export async function createDataServer(projectDir: string, opts: { log?: (msg: s
       res.write(`data: ${JSON.stringify(current)}\n\n`);
       clients.add(res);
       req.on("close", () => clients.delete(res));
+      return;
+    }
+    // 在编辑器里打开部件的源文件（查看器卡片浮窗上的按钮）。只接受本机发来、带自定义头的 POST：
+    // 别的网页带不了这个头（跨域预检不会通过），也只能打开项目里已有部件的文件
+    if (url.pathname === "/open") {
+      if (req.method !== "POST" || req.headers["x-axono"] !== "1" || !LOOPBACK.has(req.socket.remoteAddress ?? "")) {
+        res.writeHead(403).end();
+        return;
+      }
+      const part = model?.parts.get(url.searchParams.get("id") ?? "");
+      if (!part) {
+        res.writeHead(404).end();
+        return;
+      }
+      const file = path.join(root, part.file);
+      (opts.open ?? openFile)(file).then(
+        () => res.writeHead(204).end(),
+        (e) => res.writeHead(500, { "content-type": "text/plain; charset=utf-8" }).end(String(e)),
+      );
       return;
     }
     if (!url.pathname.startsWith("/data/")) return next();

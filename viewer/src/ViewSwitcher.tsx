@@ -18,7 +18,6 @@ export function ViewSwitcher({ current, onClose }: { current: string; onClose: (
   const panel = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLInputElement>(null);
   useEffect(() => input.current?.focus(), []);
-  useEffect(() => setAt(q ? Math.min(1, items.length - 1) : Math.max(0, items.indexOf(current))), [q]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     panel.current?.querySelector(`[data-i="${at}"]`)?.scrollIntoView({ block: "nearest" });
   }, [at]);
@@ -47,7 +46,19 @@ export function ViewSwitcher({ current, onClose }: { current: string; onClose: (
     <div className="switcher" ref={panel} role="dialog" aria-label="切换视图" onKeyDown={onKey}>
       <label className="sw-search">
         <Icon name="search" />
-        <input ref={input} type="search" placeholder="搜索视图" value={q} onChange={(e) => setQ(e.target.value)} aria-label="搜索视图" />
+        <input
+          ref={input}
+          type="search"
+          placeholder="搜索视图"
+          value={q}
+          onChange={(e) => {
+            // 输入时同步选中第一个匹配（不放进 effect：紧接着按 Enter 也要打开它）
+            const next = e.target.value;
+            setQ(next);
+            setAt(next.trim() ? (filterViews(all, next).length ? 1 : 0) : Math.max(0, [ALL_VIEWS, ...all.map((v) => v.id)].indexOf(current)));
+          }}
+          aria-label="搜索视图"
+        />
       </label>
       <ul className="sw-list" role="listbox">
         <li

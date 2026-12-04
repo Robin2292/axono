@@ -35,6 +35,7 @@ fit: '<path d="M2.5 6V2.5H6M10 2.5h3.5V6M13.5 10v3.5H10M6 13.5H2.5V10"/>',
 diagram: '<rect x="1.8" y="2.5" width="5" height="4" rx="1"/><rect x="9.2" y="2.5" width="5" height="4" rx="1"/><rect x="5.5" y="9.5" width="5" height="4" rx="1"/><path d="M4.3 6.5v1.5h7.4V6.5M8 8v1.5"/>',
 graph: '<circle cx="4" cy="4.5" r="1.8"/><circle cx="12" cy="3.8" r="1.5"/><circle cx="8.5" cy="11.5" r="2"/><circle cx="2.8" cy="12" r="1.2"/><path d="M5.6 5.4 7.4 9.8M10.8 5 9.3 9.7M5.7 4.3l4.8-.4M4 12h2.5"/>',
 search: '<circle cx="7" cy="7" r="4.5"/><path d="M10.4 10.4 13.5 13.5"/>',
+  copy: '<rect x="5.2" y="5.2" width="8.6" height="8.6" rx="1.6"/><path d="M10.8 2.8V2.6A1.4 1.4 0 0 0 9.4 1.2H3.6a1.4 1.4 0 0 0-1.4 1.4v5.8a1.4 1.4 0 0 0 1.4 1.4h.2"/>',
   grid: '<rect x="1.8" y="4.2" width="9.6" height="9.6" rx="1.6"/><path d="M4.6 2.2h8a1.4 1.4 0 0 1 1.4 1.4v8"/>',
   overview: '<rect x="2" y="2" width="5.2" height="5.2" rx="1.2"/><rect x="8.8" y="2" width="5.2" height="5.2" rx="1.2"/><rect x="2" y="8.8" width="5.2" height="5.2" rx="1.2"/><rect x="8.8" y="8.8" width="5.2" height="5.2" rx="1.2"/>',
 };
