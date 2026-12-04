@@ -58,7 +58,8 @@
     "viewer:dev": "vite",
     "test:e2e": "vite build && playwright test",
     "screenshots": "vite build && SHOTS=1 playwright test e2e/screenshots.spec.ts --project=desktop",
-    "prepublishOnly": "pnpm build && pnpm test"
+    "prepublishOnly": "pnpm build && pnpm test",
+    "macos:app": "zsh scripts/macos/build-app.sh"
   },
   "engines": {
     "node": ">=22"

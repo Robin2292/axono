@@ -32,6 +32,8 @@ npx @robin_z/axono build <project>             # write .axono/, including a stat
 - **Keyboard**: arrow keys move between cards, Enter opens and enters, Esc closes, Backspace goes up.
 - Everything runs on your machine; nothing is uploaded.
 
+**macOS app (optional).** From a source checkout, `pnpm macos:app` builds `Axono.app` into `/Applications`: double-click it, pick a project (recent ones are remembered, or drop a folder on the icon), and the viewer opens in your browser. Quitting the app stops the servers it started. It uses the global `axono` command if there is one, otherwise `npx -y @robin_z/axono`. The app is ad-hoc signed for your own machine only.
+
 ## MCP (for AI assistants)
 
 `npx @robin_z/axono mcp <project>` serves MCP tools over stdio: `overview`, `get_part`, `get_view`, `impact`, `search`, `check`, `create_part`, `update_part`. Writes are validated before and after, are atomic, and require the `base_hash` from the last read.
@@ -103,6 +105,10 @@ pnpm screenshots                               # 查看器截图 → viewer/scre
 - **实测布局**：卡片和标签按真实字体量宽度，在 Worker 里重跑 ELK；每条线两端各一个端口，多条线汇入同一方框时分开。
 - **按需加载**：先读 `index.json`（全部部件的 L0 和连接）；进入视图时读 `views/<id>.json`，打开浮窗时读 `parts/<id>.json`；悬停时预取。`view` 只预先写索引和部件文件，视图第一次被请求时才算布局，空闲时在后台预热。
 - **性能**（1110 个部件、2200 条连接，`scripts/gen-large.ts` 生成）：`view` 0.9 秒就绪；最慢的视图第一次打开约 0.7 秒（含端口分配），之后 1 毫秒内；1110 个节点、3299 条线的关系网约 1.7 秒出图，悬停 60–75 毫秒，平移每帧约 40 毫秒。
+
+### macOS 应用（可选）
+
+在源码仓库里运行 `pnpm macos:app`，会生成 `Axono.app` 并装进"应用程序"文件夹：双击打开，选一个项目（记住最近 8 个；也可以把文件夹拖到图标上），浏览器里就打开查看器。应用开着时服务一直在，从程序坞退出 Axono 会停止它启动的全部服务；再点程序坞图标可以打开另一个项目，端口自动避开已占用的。优先用全局命令 `axono`，没有就用 `npx -y @robin_z/axono`。只做本机临时签名，不分发。源码在 `scripts/macos/`，日志在 `~/Library/Logs/Axono/`。
 
 ### 给 AI 用：MCP 服务器
 
