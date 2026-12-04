@@ -1,75 +1,60 @@
-// 预览：悬停有子部件的卡片的"子部件数"或"›"时，弹出这个部件子视图的缩略图，右上角"打开"直接进入。
-// 缩略图用 views/<id>.json 里引擎算好的坐标画，不可交互
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+// 预览：悬停有子部件的卡片的"子部件数"或"›"时，弹出这个部件的完整子视图（真实的卡片、连线和文字，和进入后看到的一样），
+// 可以滚动平移、捏合缩放；右上角"打开"或双击里面的卡片直接进入
+import { ReactFlow, ReactFlowProvider } from "@xyflow/react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useApp } from "./context";
 import { loadView } from "./data";
+import { buildFlow, edgeTypes, nodeTypes } from "./flow-build";
 import { Icon, KindIcon } from "./icons";
-import { peekPosition, pickLayout, type Anchor } from "./logic";
-
-export type { Anchor };
-import { roundedPath } from "./flow-parts";
+import { fitViewport, layoutFor, peekPlacement, pickDirection, type Anchor } from "./logic";
 import type { ViewJson } from "./types";
 
-export const PEEK_W = 280;
-const MAP_W = PEEK_W - 16;
-const MAP_H = 132;
+export type { Anchor };
 
-/** 文字截断到大约 maxPx 宽（10px 字：汉字约 10px，其余约 6px） */
-function fit(text: string, maxPx: number): string {
-  let w = 0;
-  let out = "";
-  for (const ch of text) {
-    const cw = /[⺀-￿]/.test(ch) ? 10 : 6;
-    if (w + cw > maxPx) return out.length ? `${out}…` : "";
-    w += cw;
-    out += ch;
-  }
-  return out;
+/** 预览框的大小：屏幕的一半左右，封顶 760 × 500 */
+export function peekSize(vw: number, vh: number): { w: number; h: number } {
+  return { w: Math.round(Math.min(760, Math.max(320, vw * 0.52))), h: Math.round(Math.min(500, Math.max(240, vh * 0.56))) };
 }
 
-function Thumb({ view }: { view: ViewJson }) {
-  const L = pickLayout(view, MAP_W, MAP_H);
-  const box = L.frame ?? { x: 0, y: 0, width: L.width, height: L.height };
-  const s = Math.min(MAP_W / box.width, MAP_H / box.height);
-  // 宽而矮的图：缩略图跟着变矮，不留大片空白
-  const H = Math.max(72, Math.min(MAP_H, Math.round(box.height * s + 12)));
-  const ox = (MAP_W - box.width * s) / 2 - box.x * s;
-  const oy = (H - box.height * s) / 2 - box.y * s;
-  const P = (p: { x: number; y: number }) => ({ x: ox + p.x * s, y: oy + p.y * s });
-  const kids = view.children.map((c) => ({ c, b: L.nodes[c.id] })).filter((k) => k.b);
+function MiniDiagram({ view, w, h, onEnter }: { view: ViewJson; w: number; h: number; onEnter: (id: string) => void }) {
+  const app = useApp();
+  const layout = useMemo(() => layoutFor(view, pickDirection(view, w, h)), [view, w, h]);
+  const { nodes, edges } = useMemo(() => buildFlow(view, layout, { nameOf: app.nameOf }), [view, layout, app]);
   return (
-    <svg className="peek-map" width={MAP_W} height={H} viewBox={`0 0 ${MAP_W} ${H}`} aria-hidden="true">
-      {L.frame && <rect className="pm-frame" x={ox + box.x * s} y={oy + box.y * s} width={box.width * s} height={box.height * s} rx={Math.min(10, 26 * s)} />}
-      {view.edges.map((e) => {
-        const el = L.edges[e.id];
-        return el && el.points.length > 1 ? <path key={e.id} className="pm-edge" d={roundedPath(el.points.map(P), 4)} /> : null;
-      })}
-      {kids.map(({ c, b }) => {
-        const p = P(b);
-        const w = b.width * s;
-        const h = b.height * s;
-        const label = h >= 13 ? fit(c.name, w - 10) : "";
-        return (
-          <g key={c.id}>
-            <rect className={`pm-card st-${c.status || "none"}`} x={p.x} y={p.y} width={w} height={h} rx={Math.min(5, 14 * s)} />
-            {label && (
-              <text className="pm-name" x={p.x + 5} y={p.y + Math.min(h / 2, 12) + 3.5}>
-                {label}
-              </text>
-            )}
-          </g>
-        );
-      })}
-    </svg>
+    <ReactFlowProvider>
+      <div className="flow diagram peek-flow" style={{ width: w, height: h }}>
+        <ReactFlow
+          nodes={nodes}
+          edges={edges}
+          nodeTypes={nodeTypes}
+          edgeTypes={edgeTypes}
+          defaultViewport={fitViewport(layout, w, h, Object.keys(layout.nodes).length)}
+          minZoom={0.1}
+          maxZoom={2}
+          nodesDraggable={false}
+          nodesConnectable={false}
+          elementsSelectable={false}
+          panOnScroll
+          zoomOnScroll={false}
+          zoomOnPinch
+          zoomOnDoubleClick={false}
+          proOptions={{ hideAttribution: true }}
+          onNodeDoubleClick={(_, n) => {
+            const id = n.id.startsWith("frame:") ? n.id.slice(6) : n.id;
+            if (id !== view.id && app.canEnter(id)) onEnter(id);
+          }}
+        />
+      </div>
+    </ReactFlowProvider>
   );
 }
 
-export function PeekPreview({ id, anchor, onOpen, onPointerEnter, onPointerLeave }: { id: string; anchor: Anchor; onOpen: () => void; onPointerEnter: () => void; onPointerLeave: () => void }) {
+export function PeekPreview({ id, anchor, onOpen, onEnter, onPointerEnter, onPointerLeave }: { id: string; anchor: Anchor; onOpen: () => void; onEnter: (id: string) => void; onPointerEnter: () => void; onPointerLeave: () => void }) {
   const app = useApp();
   const [view, setView] = useState<ViewJson | null>(null);
   const [failed, setFailed] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
-  const [pos, setPos] = useState<ReturnType<typeof peekPosition> | null>(null);
+
   useEffect(() => {
     let alive = true;
     setView(null);
@@ -81,19 +66,20 @@ export function PeekPreview({ id, anchor, onOpen, onPointerEnter, onPointerLeave
       alive = false;
     };
   }, [id]);
-  useLayoutEffect(() => {
-    const h = ref.current?.offsetHeight ?? 190;
-    setPos(peekPosition(anchor, { w: PEEK_W, h }, window.innerWidth, window.innerHeight));
-  }, [anchor, view]);
+  // 外框比画布多出标题栏和内边距
+  const CHROME = { w: 16, h: 52 };
+  const want = peekSize(window.innerWidth, window.innerHeight);
+  const pos = useMemo(() => peekPlacement(anchor, { w: want.w + CHROME.w, h: want.h + CHROME.h }, window.innerWidth, window.innerHeight), [anchor, want.w, want.h]);
+  const size = { w: pos.w - CHROME.w, h: pos.h - CHROME.h };
   const p = app.index.byId.get(id);
   const kids = app.index.childrenOf.get(id)?.length ?? 0;
   return (
     <div
       ref={ref}
-      className={`peek side-${pos?.side ?? "below"}`}
+      className={`peek side-${pos.side}`}
       role="dialog"
       aria-label={`${app.nameOf(id)} 的预览`}
-      style={{ left: pos?.left ?? -9999, top: pos?.top ?? -9999, width: PEEK_W }}
+      style={{ left: pos.left, top: pos.top, width: pos.w, height: pos.h }}
       onPointerEnter={onPointerEnter}
       onPointerLeave={onPointerLeave}
     >
@@ -106,7 +92,9 @@ export function PeekPreview({ id, anchor, onOpen, onPointerEnter, onPointerLeave
           <Icon name="enter" />
         </button>
       </div>
-      <div className="peek-body">{view ? <Thumb view={view} /> : <div className={`peek-skel ${failed ? "failed" : ""}`}>{failed ? "预览加载失败" : ""}</div>}</div>
+      <div className="peek-body" style={{ height: size.h }}>
+        {view ? <MiniDiagram view={view} w={size.w} h={size.h} onEnter={onEnter} /> : <div className={`peek-skel ${failed ? "failed" : ""}`} style={{ height: size.h }}>{failed ? "预览加载失败" : ""}</div>}
+      </div>
     </div>
   );
 }

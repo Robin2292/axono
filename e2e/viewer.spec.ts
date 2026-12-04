@@ -242,7 +242,7 @@ test("root view has no summary lines and no outside heading", async ({ page }) =
   await expect(page.locator(".canvas-note")).toHaveCount(0);
 });
 
-test("hover preview: hovering a card's › shows a thumbnail of its sub-view beside the card; 打开 enters it", async ({ page }) => {
+test("hover preview: hovering a card’s › shows its full sub-view (real cards and lines) beside the card; 打开 enters it", async ({ page }) => {
   await page.goto(NOVA);
   const card = node(page, "精灵");
   await expect(card).toBeVisible();
@@ -252,7 +252,9 @@ test("hover preview: hovering a card's › shows a thumbnail of its sub-view bes
   await expect(peek).toBeVisible({ timeout: 2000 });
   await expect(peek.locator(".peek-name")).toHaveText("精灵");
   await expect(peek.locator(".peek-count")).toHaveText(/\d+ 个子部件/);
-  await expect(peek.locator(".peek-map .pm-card").first()).toBeVisible();
+  // 预览里是完整的子视图：真实的卡片（带名字），不是缩略图
+  await expect(peek.locator(".react-flow__node .card").first()).toBeVisible();
+  await expect(peek.locator(".react-flow__node", { hasText: "精灵物种" })).toBeVisible();
   // 浮窗不盖住被悬停的卡片
   const a = (await card.boundingBox())!;
   const b = (await peek.boundingBox())!;

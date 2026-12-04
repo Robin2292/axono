@@ -68,18 +68,32 @@ export function revealViewport(
 /** 卡片在屏幕上的框（视口坐标） */
 export type Anchor = { left: number; top: number; right: number; bottom: number };
 
+
 /**
- * 浮窗放在哪里：不盖住卡片本身。优先放卡片下方，放不下放上方，再不行放右边或左边；水平方向贴着卡片左边，靠近视口边缘时往回收
+ * 预览框放在卡片哪一边、多大（不盖住卡片本身）：想要 want 那么大；在下、上、右、左四边里挑放得最大的一边（一样大时按这个顺序），
+ * 放不下就按比例缩小，保证不盖住卡片
  */
-export function peekPosition(a: Anchor, size: { w: number; h: number }, vw: number, vh: number, gap = 8, margin = 8): { left: number; top: number; side: "below" | "above" | "right" | "left" } {
+export function peekPlacement(a: Anchor, want: { w: number; h: number }, vw: number, vh: number, gap = 8, margin = 8): { left: number; top: number; w: number; h: number; side: "below" | "above" | "right" | "left" } {
   const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(Math.max(lo, hi), v));
-  const x = clamp(a.left, margin, vw - margin - size.w);
-  if (a.bottom + gap + size.h <= vh - margin) return { left: x, top: a.bottom + gap, side: "below" };
-  if (a.top - gap - size.h >= margin) return { left: x, top: a.top - gap - size.h, side: "above" };
-  const y = clamp(a.top, margin, vh - margin - size.h);
-  if (a.right + gap + size.w <= vw - margin) return { left: a.right + gap, top: y, side: "right" };
-  if (a.left - gap - size.w >= margin) return { left: a.left - gap - size.w, top: y, side: "left" };
-  return { left: x, top: clamp(a.bottom + gap, margin, vh - margin - size.h), side: "below" };
+  const room = {
+    below: { w: vw - 2 * margin, h: vh - margin - a.bottom - gap },
+    above: { w: vw - 2 * margin, h: a.top - gap - margin },
+    right: { w: vw - margin - a.right - gap, h: vh - 2 * margin },
+    left: { w: a.left - gap - margin, h: vh - 2 * margin },
+  };
+  let side: keyof typeof room = "below";
+  let best = -1;
+  for (const k of ["below", "above", "right", "left"] as const) {
+    const sc = Math.min(1, room[k].w / want.w, room[k].h / want.h);
+    if (sc > best + 1e-6) [side, best] = [k, sc];
+  }
+  const sc = Math.max(0.2, best);
+  const w = Math.round(want.w * sc);
+  const h = Math.round(want.h * sc);
+  if (side === "below") return { side, w, h, left: clamp(a.left, margin, vw - margin - w), top: a.bottom + gap };
+  if (side === "above") return { side, w, h, left: clamp(a.left, margin, vw - margin - w), top: a.top - gap - h };
+  if (side === "right") return { side, w, h, left: a.right + gap, top: clamp(a.top, margin, vh - margin - h) };
+  return { side, w, h, left: a.left - gap - w, top: clamp(a.top, margin, vh - margin - h) };
 }
 
 /** 只有一个顶层部件、并且能进入时，根视图直接显示它的子视图（面包屑仍从"总览"开始） */

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ProjectIndex } from "./data";
-import { EMPTY_ROUTE, buildGraph, edgeStatus, effectiveView, fitViewport, navAction, nearestInDirection, needsRedecide, pickLayout, revealViewport, routeFromHash, routeHash, routeKey, peekPosition } from "./logic";
+import { EMPTY_ROUTE, buildGraph, edgeStatus, effectiveView, fitViewport, navAction, nearestInDirection, needsRedecide, pickLayout, revealViewport, routeFromHash, routeHash, routeKey, peekPlacement } from "./logic";
 import type { IndexPart, ViewJson, ViewLayout } from "./types";
 
 function index(parts: Partial<IndexPart>[]): ProjectIndex {
@@ -141,27 +141,26 @@ describe("layout direction stays put", () => {
   });
 });
 
-describe("peekPosition: the preview never covers the hovered card", () => {
-  const size = { w: 280, h: 190 };
-  const covers = (a: { left: number; top: number; right: number; bottom: number }, p: { left: number; top: number }) =>
-    a.left < p.left + size.w && p.left < a.right && a.top < p.top + size.h && p.top < a.bottom;
-  it("prefers below the card, aligned to its left edge", () => {
-    const a = { left: 100, top: 100, right: 340, bottom: 190 };
-    expect(peekPosition(a, size, 1440, 900)).toEqual({ left: 100, top: 198, side: "below" });
+describe("peekPlacement: the preview never covers the hovered card", () => {
+  const want = { w: 760, h: 550 };
+  const covers = (a: { left: number; top: number; right: number; bottom: number }, p: { left: number; top: number; w: number; h: number }) =>
+    a.left < p.left + p.w && p.left < a.right && a.top < p.top + p.h && p.top < a.bottom;
+  const inside = (p: { left: number; top: number; w: number; h: number }, vw: number, vh: number) => p.left >= 8 && p.top >= 8 && p.left + p.w <= vw - 8 && p.top + p.h <= vh - 8;
+  it("uses the full size below the card when it fits, aligned to the card's left edge", () => {
+    const a = { left: 100, top: 40, right: 340, bottom: 130 };
+    expect(peekPlacement(a, want, 1440, 900)).toEqual({ left: 100, top: 138, w: 760, h: 550, side: "below" });
   });
-  it("flips above near the bottom edge, then to the side; stays inside the window", () => {
-    const low = { left: 1300, top: 700, right: 1540, bottom: 790 };
-    const p = peekPosition(low, size, 1440, 900);
-    expect(p.side).toBe("above");
-    expect(p.left + size.w).toBeLessThanOrEqual(1440 - 8);
-    expect(covers(low, p)).toBe(false);
-    const tall = { left: 200, top: 120, right: 440, bottom: 800 };
-    const q = peekPosition(tall, size, 1440, 900);
-    expect(q.side).toBe("right");
-    expect(covers(tall, q)).toBe(false);
-    const tallRight = { left: 1180, top: 120, right: 1420, bottom: 800 };
-    const r = peekPosition(tallRight, size, 1440, 900);
-    expect(r.side).toBe("left");
-    expect(covers(tallRight, r)).toBe(false);
+  it("picks the side with the most room and shrinks to fit it; stays inside the window", () => {
+    for (const [a, side] of [
+      [{ left: 1100, top: 700, right: 1340, bottom: 790 }, "above"],
+      [{ left: 100, top: 300, right: 340, bottom: 460 }, "right"],
+      [{ left: 1100, top: 300, right: 1340, bottom: 460 }, "left"],
+    ] as const) {
+      const p = peekPlacement(a, want, 1440, 900);
+      expect(p.side).toBe(side);
+      expect(covers(a, p)).toBe(false);
+      expect(inside(p, 1440, 900)).toBe(true);
+      expect(p.w / p.h).toBeCloseTo(want.w / want.h, 1);
+    }
   });
 });

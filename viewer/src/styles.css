@@ -644,3 +644,8 @@ table.matrix td.blank, .matrix-legend .blank { color: var(--muted); background: 
 .link-kind .link-arrow { width: 12px; height: 12px; color: var(--muted); flex: none; }
 .link-more { margin: 4px 0 0; padding: 4px 8px; border: 0; background: none; color: var(--accent); font: inherit; font-size: 12px; cursor: pointer; border-radius: 6px; }
 .link-more:hover { background: var(--accent-soft); }
+
+/* 悬停预览：完整的子视图 */
+.peek-body { position: relative; }
+.peek-flow { position: absolute; inset: 0; }
+.peek-flow .react-flow__pane { cursor: grab; }
