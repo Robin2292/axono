@@ -96,8 +96,60 @@ export function peekPlacement(a: Anchor, want: { w: number; h: number }, vw: num
   return { side, w, h, left: a.left - gap - w, top: clamp(a.top, margin, vh - margin - h) };
 }
 
+/** 全部视图页的路由 id（部件 id 不能含冒号，不会撞上） */
+export const ALL_VIEWS = ":all";
+
+export interface ViewEntry {
+  id: string;
+  name: string;
+  /** 0 是根视图，顶层部件是 1 */
+  depth: number;
+  /** 从顶层到父部件的名字 */
+  path: string[];
+  summary: string;
+  kind?: string;
+  kindLabel?: string;
+  children: number;
+  links: number;
+}
+
+/** 所有能打开的视图（根视图 + 有子部件的部件），按树的深度优先顺序 */
+export function viewList(index: Pick<ProjectIndex, "name" | "parts" | "byId" | "top">): ViewEntry[] {
+  const out: ViewEntry[] = [{ id: "root", name: "总览", depth: 0, path: [], summary: index.name, children: index.top.length, links: 0 }];
+  for (const p of index.parts) {
+    if (!p.hasView || p.children === 0) continue;
+    const path: string[] = [];
+    for (let x = p.parent; x; x = index.byId.get(x)?.parent) path.unshift(index.byId.get(x)?.name ?? x);
+    out.push({ id: p.id, name: p.name, depth: path.length + 1, path, summary: p.summary, kind: p.kind, kindLabel: p.kindLabel, children: p.children, links: p.internalLinks });
+  }
+  return out;
+}
+
+/**
+ * 按名字、id、摘要、路径筛选视图（不分大小写，空格分开的每个词都要出现）。
+ * 排序：名字完全相同 → 名字开头 → 名字里有 → 只在摘要或路径里有；同一档保持树的顺序
+ */
+export function filterViews(list: ViewEntry[], query: string): ViewEntry[] {
+  const q = query.trim().toLowerCase();
+  const words = q.split(/\s+/).filter(Boolean);
+  if (!words.length) return list;
+  const rank = (v: ViewEntry) => {
+    const n = v.name.toLowerCase();
+    return n === q || v.id.toLowerCase() === q ? 0 : n.startsWith(q) ? 1 : n.includes(q) ? 2 : 3;
+  };
+  return list
+    .filter((v) => {
+      const hay = [v.name, v.id, v.summary, ...v.path].join(" ").toLowerCase();
+      return words.every((w) => hay.includes(w));
+    })
+    .map((v, k) => ({ v, k, r: rank(v) }))
+    .sort((a, b) => a.r - b.r || a.k - b.k)
+    .map((x) => x.v);
+}
+
 /** 只有一个顶层部件、并且能进入时，根视图直接显示它的子视图（面包屑仍从"总览"开始） */
 export function effectiveView(index: Pick<ProjectIndex, "top" | "byId">, view: string): string {
+  if (view === ALL_VIEWS) return view;
   if (view !== "root") return index.byId.has(view) ? view : "root";
   if (index.top.length !== 1) return "root";
   const p = index.byId.get(index.top[0]);

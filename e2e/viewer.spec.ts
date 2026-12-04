@@ -307,3 +307,30 @@ test("hover preview: Space toggles the preview of the focused card; Enter still 
   await page.keyboard.press("Enter");
   await expect(page.locator(".pop.top h2")).toHaveText(focused!);
 });
+
+test("logo opens the view switcher: search, keyboard, current view highlighted; 全部视图 shows every view as a card", async ({ page }) => {
+  await page.goto(`${NOVA}#${encodeURIComponent(JSON.stringify({ view: "精灵", mode: "diagram", pops: [] }))}`);
+  await page.locator(".brand").click();
+  const sw = page.locator(".switcher");
+  await expect(sw).toBeVisible();
+  await expect(sw.locator(".sw-item.current")).toHaveAttribute("aria-label", "精灵");
+  // 搜索 + Enter 打开第一个匹配
+  await sw.locator("input").fill("世界");
+  await page.keyboard.press("Enter");
+  await expect.poll(async () => (await route(page)).view).toBe("世界");
+  await expect(sw).toHaveCount(0);
+  // Esc 关闭；点"全部视图"进入总览页
+  await page.locator(".brand").click();
+  await page.keyboard.press("Escape");
+  await expect(sw).toHaveCount(0);
+  await page.locator(".brand").click();
+  await sw.locator(".sw-item.all").click();
+  await expect.poll(async () => (await route(page)).view).toBe(":all");
+  const cards = page.locator(".ov-card");
+  await expect(cards.first()).toBeVisible();
+  expect(await cards.count()).toBeGreaterThanOrEqual(3);
+  await expect(cards.first().locator(".thumb")).toBeVisible();
+  await page.locator(".ov-search input").fill("精灵");
+  await cards.filter({ has: page.locator(".ov-name", { hasText: /^精灵$/ }) }).click();
+  await expect.poll(async () => (await route(page)).view).toBe("精灵");
+});

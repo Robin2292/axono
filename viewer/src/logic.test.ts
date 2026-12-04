@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ProjectIndex } from "./data";
-import { EMPTY_ROUTE, buildGraph, edgeStatus, effectiveView, fitViewport, navAction, nearestInDirection, needsRedecide, pickLayout, revealViewport, routeFromHash, routeHash, routeKey, peekPlacement } from "./logic";
+import { EMPTY_ROUTE, buildGraph, edgeStatus, effectiveView, fitViewport, navAction, nearestInDirection, needsRedecide, pickLayout, revealViewport, routeFromHash, routeHash, routeKey, peekPlacement, viewList, filterViews, ALL_VIEWS } from "./logic";
 import type { IndexPart, ViewJson, ViewLayout } from "./types";
 
 function index(parts: Partial<IndexPart>[]): ProjectIndex {
@@ -162,5 +162,34 @@ describe("peekPlacement: the preview never covers the hovered card", () => {
       expect(inside(p, 1440, 900)).toBe(true);
       expect(p.w / p.h).toBeCloseTo(want.w / want.h, 1);
     }
+  });
+});
+
+describe("viewList / filterViews: the view switcher and the all-views page", () => {
+  const part = (id: string, parent: string | undefined, children: number, extra: Record<string, unknown> = {}) =>
+    ({ id, name: id, parent, children, hasView: children > 0, summary: `${id} 的摘要`, kind: "area", kindLabel: "分区", internalLinks: 1, ...extra }) as never;
+  const parts = [part("A", undefined, 1), part("a1", "A", 2), part("x", "a1", 0), part("y", "a1", 0), part("B", undefined, 0)];
+  const index = { name: "项目", top: ["A", "B"], parts, byId: new Map(parts.map((p: { id: string }) => [p.id, p])) } as never;
+  it("lists the root and every part that has children, in tree order with depth and path", () => {
+    expect(viewList(index).map((v) => [v.id, v.depth, v.path.join("/")])).toEqual([
+      ["root", 0, ""],
+      ["A", 1, ""],
+      ["a1", 2, "A"],
+    ]);
+  });
+  it("filters by name, summary or path; every word must match", () => {
+    const all = viewList(index);
+    expect(filterViews(all, "").length).toBe(3);
+    expect(filterViews(all, "a1").map((v) => v.id)).toEqual(["a1"]);
+    expect(filterViews(all, "A 摘要").map((v) => v.id)).toEqual(["A", "a1"]);
+    // 名字正好相同的排最前，其次是名字开头相同的，最后是只在摘要或路径里出现的
+    expect(filterViews(all, "a").map((v) => v.id)).toEqual(["A", "a1"]);
+    expect(filterViews(all, "a1").map((v) => v.id)).toEqual(["a1"]);
+    expect(filterViews(all, "项目").map((v) => v.id)).toEqual(["root"]);
+    expect(filterViews(all, "不存在")).toEqual([]);
+  });
+  it("the all-views route id can never be a part id", () => {
+    expect(ALL_VIEWS).toMatch(/:/);
+    expect(effectiveView(index, ALL_VIEWS)).toBe(ALL_VIEWS);
   });
 });

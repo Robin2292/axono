@@ -6,7 +6,9 @@ import { DiagramView } from "./DiagramView";
 import { GraphView } from "./GraphView";
 import { Icon, IconSprite } from "./icons";
 import { Popovers } from "./Popovers";
-import { effectiveView } from "./logic";
+import { ALL_VIEWS, effectiveView } from "./logic";
+import { Overview } from "./Overview";
+import { ViewSwitcher } from "./ViewSwitcher";
 import { getRoute, navigate, setHover, useRoute } from "./store";
 
 export function App() {
@@ -62,8 +64,10 @@ function Shell({ build, updated }: { build: BuildStatus | null; updated: boolean
   // 只有一个顶层部件时，根视图直接显示它的子视图
   const view = effectiveView(app.index, route.view);
 
+  const [switcher, setSwitcher] = useState(false);
+  useEffect(() => setSwitcher(false), [view]);
   useEffect(() => {
-    document.title = view === "root" ? `${app.index.name} · Axono` : `${app.nameOf(view)} · ${app.index.name}`;
+    document.title = view === "root" ? `${app.index.name} · Axono` : view === ALL_VIEWS ? `全部视图 · ${app.index.name}` : `${app.nameOf(view)} · ${app.index.name}`;
   }, [view, app]);
   useEffect(() => setHover(null), [view, route.mode]);
 
@@ -72,10 +76,11 @@ function Shell({ build, updated }: { build: BuildStatus | null; updated: boolean
     const onKey = (ev: KeyboardEvent) => {
       if (ev.target instanceof Element && ev.target.closest("input, select, textarea, [contenteditable]")) return;
       const r = getRoute();
+      if (r.view === ALL_VIEWS && ev.key.toLowerCase() === "g") return;
       if (ev.key === "Escape" && r.pops.length) navigate({ pops: r.pops.slice(0, -1) });
       else if ((ev.key === "Backspace" || (ev.altKey && ev.key === "ArrowLeft")) && !r.pops.length && r.view !== "root") {
         ev.preventDefault();
-        navigate({ view: app.index.byId.get(r.view)?.parent ?? "root", pops: [] });
+        navigate({ view: r.view === ALL_VIEWS ? "root" : (app.index.byId.get(r.view)?.parent ?? "root"), pops: [] });
       } else if (ev.key.toLowerCase() === "g" && !ev.metaKey && !ev.ctrlKey && !ev.altKey) navigate({ mode: r.mode === "graph" ? "diagram" : "graph" });
     };
     window.addEventListener("keydown", onKey);
@@ -85,14 +90,17 @@ function Shell({ build, updated }: { build: BuildStatus | null; updated: boolean
   return (
     <div className="app">
       <header className="topbar">
-        <a className="brand" aria-label="Axono" onClick={() => navigate({ view: "root", pops: [] })}>
+        <button type="button" className={`brand ${switcher ? "open" : ""}`} aria-label="切换视图" aria-expanded={switcher} title="切换视图" onClick={() => setSwitcher((x) => !x)}>
           <svg className="brand-mark" viewBox="0 0 24 24" aria-hidden="true">
             <path d="M12 2.5 20.5 7.3v9.4L12 21.5 3.5 16.7V7.3z" />
             <path d="M12 2.5v9.5m0 0 8.5-4.7M12 12l-8.5-4.7M12 12v9.5" className="cut" />
           </svg>
           <span>Axono</span>
-        </a>
+          <Icon name="chev" className="brand-chev" />
+        </button>
+        {switcher && <ViewSwitcher current={view} onClose={() => setSwitcher(false)} />}
         <Crumbs view={view} />
+        {view !== ALL_VIEWS && (
         <div className="modes" role="tablist" aria-label="视图">
           <button type="button" role="tab" aria-selected={route.mode === "diagram"} className={route.mode === "diagram" ? "on" : ""} onClick={() => navigate({ mode: "diagram" })} title="结构图（G）">
             <Icon name="diagram" />
@@ -103,8 +111,9 @@ function Shell({ build, updated }: { build: BuildStatus | null; updated: boolean
             <span>关系</span>
           </button>
         </div>
+        )}
       </header>
-      <main className="stage">{route.mode === "graph" ? <GraphView viewId={view} /> : <DiagramView viewId={view} />}</main>
+      <main className="stage">{view === ALL_VIEWS ? <Overview /> : route.mode === "graph" ? <GraphView viewId={view} /> : <DiagramView viewId={view} />}</main>
       <Guard>
         <Popovers />
       </Guard>
@@ -132,8 +141,8 @@ class Guard extends Component<{ children: ReactNode }, { failed: boolean }> {
 function Crumbs({ view }: { view: string }) {
   const app = useApp();
   const path: string[] = [];
-  for (let id: string | undefined = view; id && id !== "root"; id = app.index.byId.get(id)?.parent) path.unshift(id);
-  const all = ["root", ...path];
+  for (let id: string | undefined = view; id && id !== "root" && id !== ALL_VIEWS; id = app.index.byId.get(id)?.parent) path.unshift(id);
+  const all = view === ALL_VIEWS ? [ALL_VIEWS] : ["root", ...path];
   const ref = useRef<HTMLElement>(null);
   useEffect(() => {
     if (ref.current) ref.current.scrollLeft = ref.current.scrollWidth;
@@ -153,7 +162,7 @@ function Crumbs({ view }: { view: string }) {
               onClick={() => !last && navigate({ view: id, pops: [] })}
               onKeyDown={(e) => e.key === "Enter" && !last && navigate({ view: id, pops: [] })}
             >
-              {id === "root" ? <Icon name="overview" label={`总览 · ${app.index.name}`} className="home" /> : app.nameOf(id)}
+              {id === "root" ? <Icon name="overview" label={`总览 · ${app.index.name}`} className="home" /> : id === ALL_VIEWS ? "全部视图" : app.nameOf(id)}
             </a>
           </span>
         );
