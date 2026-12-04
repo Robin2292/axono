@@ -43,18 +43,27 @@ const TYPES: Record<string, string> = {
 export const contentType = (file: string) => TYPES[path.extname(file)] ?? "application/octet-stream";
 
 /**
- * 用什么命令打开一个文件：设了 AXONO_EDITOR 就用它（例如 `code`、`cursor`、`subl -n`，按空格拆成命令和参数），
- * 否则用系统默认程序（macOS `open`，Windows `start`，其余 `xdg-open`）
+ * 用什么命令打开一个文件：设了 AXONO_EDITOR 就用它（例如 `code`、`cursor -r`、`"/Applications/My Editor.app/x" -n`；
+ * 按空格拆成命令和参数，带空格的部分用双引号括起来），否则用系统默认程序（macOS `open`，Windows `explorer.exe`，其余 `xdg-open`）。
+ * 不经过 shell：文件名里的 `&`、`;` 之类不会被当成命令。Windows 上 `cmd /c start` 会解析文件名，所以不用它
  */
 export function editorCommand(file: string, env: NodeJS.ProcessEnv = process.env, platform: NodeJS.Platform = process.platform): [string, string[]] {
   const custom = env.AXONO_EDITOR?.trim();
   if (custom) {
-    const [cmd, ...args] = custom.split(/\s+/);
+    const parts = [...custom.matchAll(/"([^"]*)"|(\S+)/g)].map((m) => m[1] ?? m[2]);
+    const [cmd, ...args] = parts;
     return [cmd, [...args, file]];
   }
   if (platform === "darwin") return ["open", [file]];
-  if (platform === "win32") return ["cmd", ["/c", "start", "", file]];
+  if (platform === "win32") return ["explorer.exe", [file]];
   return ["xdg-open", [file]];
+}
+
+/** 请求的 Host 是不是本机名字（挡 DNS rebinding：别的域名解析到 127.0.0.1 时 Host 是那个域名） */
+export function isLocalHost(host: string | undefined): boolean {
+  if (!host) return false;
+  const name = host.startsWith("[") ? host.slice(0, host.indexOf("]") + 1) : host.split(":")[0];
+  return name === "localhost" || name === "127.0.0.1" || name === "[::1]" || name.endsWith(".localhost");
 }
 
 function openFile(file: string): Promise<void> {
@@ -195,10 +204,10 @@ export async function createDataServer(
       req.on("close", () => clients.delete(res));
       return;
     }
-    // 在编辑器里打开部件的源文件（查看器卡片浮窗上的按钮）。只接受本机发来、带自定义头的 POST：
-    // 别的网页带不了这个头（跨域预检不会通过），也只能打开项目里已有部件的文件
+    // 在编辑器里打开部件的源文件（查看器卡片浮窗上的按钮）。只接受本机发来、Host 是本机名字、带自定义头的 POST：
+    // 别的网页带不了这个头（跨域预检不会通过），换域名指向本机（DNS rebinding）会被 Host 挡下；也只能打开项目里已有部件的文件
     if (url.pathname === "/open") {
-      if (req.method !== "POST" || req.headers["x-axono"] !== "1" || !LOOPBACK.has(req.socket.remoteAddress ?? "")) {
+      if (req.method !== "POST" || req.headers["x-axono"] !== "1" || !LOOPBACK.has(req.socket.remoteAddress ?? "") || !isLocalHost(req.headers.host)) {
         res.writeHead(403).end();
         return;
       }

@@ -79,9 +79,11 @@ describe("layout (ELK smoke test)", () => {
       { id: "B", parent: "P", links: [d("A", "甲")] },
     ]);
     const e = computeView(mm, "P").edges[0];
-    expect(e.labels).toHaveLength(4);
+    // 文字按方向分开计数：A → B 的"甲"和 B → A 的"甲"是两项
+    expect(e.labels).toHaveLength(5);
     expect([e.source, e.target, e.count, e.back, e.direct]).toEqual(["A", "B", 5, 1, 3]);
-    expect(edgeLabelText(e)).toBe("甲 ×2 · 乙");
+    expect(edgeLabelText(e)).toBe("甲 · 乙 +1");
+    expect(edgeLabel(e).full).toBe("甲\n乙\n← 甲");
   });
 
   it("is deterministic", async () => {

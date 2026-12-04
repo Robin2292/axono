@@ -164,6 +164,18 @@ describe("ancestor ↔ descendant and self-links (§7.3–§7.5)", () => {
     expect(v.externals.map((x) => [x.id, x.ancestor])).toEqual([["星球", true]]);
     // 区域 自己 ↔ 星球 的连接，内侧一端就是 区域（外框）
     expect(pairs(v.externalEdges).sort()).toEqual(["区域->星球:2", "地点->星球:1"]);
+    // 每条连接记下方向：和线的主方向相反的标 back（查看器和 MCP 按它分组，不再自己推）
+    const e = v.externalEdges.find((x) => x.id === "x:区域->星球")!;
+    expect(e.links.map((l) => [l.from, l.to, l.back ?? false])).toEqual([
+      ["区域", "星球", false],
+      ["星球", "区域", true],
+    ]);
+    expect(e.labels.map((l) => [l.text, l.back ?? false])).toEqual([
+      ["属于", false],
+      ["包含", true],
+    ]);
+    const one = v.externalEdges.find((x) => x.id === "x:地点->星球")!;
+    expect(one.links.every((l) => !l.back)).toBe(true);
   });
 });
 

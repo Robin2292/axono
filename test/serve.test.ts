@@ -1,10 +1,10 @@
 import { cp, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
-import { type Server, createServer } from "node:http";
+import { type Server, createServer, request } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { type DataServer, createDataServer, editorCommand, safeJoin } from "../src/serve.js";
+import { type DataServer, createDataServer, editorCommand, isLocalHost, safeJoin } from "../src/serve.js";
 
 const EXAMPLES = path.resolve(import.meta.dirname, "../examples");
 let dir = "";
@@ -35,13 +35,28 @@ describe("open in editor", () => {
     expect((await post("不存在")).status).toBe(404);
     expect((await post("车轮", {})).status).toBe(403);
     expect((await fetch(`${base}/open?id=车轮`)).status).toBe(403);
+    // 别的域名指向本机（DNS rebinding）：Host 不是本机名字，拒绝
+    const rebound = await new Promise<number>((resolve, reject) => {
+      const u = new URL(`${base}/open?id=${encodeURIComponent("车轮")}`);
+      const r = request({ host: u.hostname, port: u.port, path: u.pathname + u.search, method: "POST", headers: { "x-axono": "1", host: "evil.example" } }, (res) => resolve(res.statusCode ?? 0));
+      r.on("error", reject);
+      r.end();
+    });
+    expect(rebound).toBe(403);
     expect(opened).toHaveLength(1);
   });
   it("uses AXONO_EDITOR when set, otherwise the system's default app", () => {
     expect(editorCommand("/p/a.md", { AXONO_EDITOR: "code -r" }, "darwin")).toEqual(["code", ["-r", "/p/a.md"]]);
     expect(editorCommand("/p/a.md", {}, "darwin")).toEqual(["open", ["/p/a.md"]]);
     expect(editorCommand("/p/a.md", {}, "linux")).toEqual(["xdg-open", ["/p/a.md"]]);
-    expect(editorCommand("C:/a.md", {}, "win32")).toEqual(["cmd", ["/c", "start", "", "C:/a.md"]]);
+    // Windows 不用 cmd /c start：文件名里的 & 不会被当成命令
+    expect(editorCommand("C:/a&calc.md", {}, "win32")).toEqual(["explorer.exe", ["C:/a&calc.md"]]);
+    // 带空格的编辑器路径用双引号
+    expect(editorCommand("/p/a.md", { AXONO_EDITOR: '"/Applications/My Editor.app/bin/ed" -n' }, "darwin")).toEqual(["/Applications/My Editor.app/bin/ed", ["-n", "/p/a.md"]]);
+  });
+  it("only accepts local host names (DNS rebinding)", () => {
+    for (const h of ["localhost:4173", "127.0.0.1:5173", "[::1]:4173", "localhost", "app.localhost:1"]) expect(isLocalHost(h), h).toBe(true);
+    for (const h of ["evil.example:4173", "127.0.0.1.evil.example", undefined, ""]) expect(isLocalHost(h), String(h)).toBe(false);
   });
 });
 

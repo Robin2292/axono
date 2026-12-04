@@ -200,7 +200,7 @@ export const RoutedEdge = memo(function RoutedEdge({ id, data }: EdgeProps<Route
     <>
       <g className={`pv-edge st-${data.status} ${data.implicit ? "implicit" : data.rollup ? "rollup" : "direct"} ${data.collapsed ? "collapsed" : ""} ${data.pinned ? "pinned" : ""} ${hover}`}>
         {tip && <title>{tip}</title>}
-        <BaseEdge id={id} path={d} markerEnd={arrow} markerStart={data.back ? arrow : undefined} interactionWidth={16} style={{ strokeWidth: edgeWidth(data.count) }} />
+        <BaseEdge id={id} path={d} markerEnd={arrow} markerStart={data.back ? arrow : undefined} interactionWidth={16} style={data.implicit ? undefined : { strokeWidth: edgeWidth(data.count) }} />
         {hover === "hl" && <path d={d} className="edge-flow" />}
       </g>
       {lb && (
@@ -224,18 +224,18 @@ export const RoutedEdge = memo(function RoutedEdge({ id, data }: EdgeProps<Route
   );
 });
 
-/** 线宽随背后的连接条数变粗（对数增长，1 条 1.4px，8 条以上封顶 4.4px）：没有文字的汇总线靠它看出轻重 */
+/** 线宽随背后的连接条数变粗（隐含连接的点线不加粗，保持"更淡"）（对数增长，1 条 1.4px，8 条以上封顶 4.4px）：没有文字的汇总线靠它看出轻重 */
 export function edgeWidth(count: number): number {
   return Math.round((1.4 + Math.min(3, Math.log2(Math.max(1, count)))) * 10) / 10;
 }
 
-/** 箭头：整页一份 */
+/** 箭头：整页一份。大小按画布像素固定（不随线宽放大：粗的汇总线两头不会是大箭头） */
 export const ArrowDefs = () => (
   <svg width="0" height="0" style={{ position: "absolute" }} aria-hidden="true">
     <defs>
       {["v1", "later", "never", "hl", "graph"].map((st) => (
-        <marker key={st} id={`pv-arrow-${st}`} viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-          <path d="M1,1.2 L8.6,5 L1,8.8" className={`arrow st-${st}`} />
+        <marker key={st} id={`pv-arrow-${st}`} viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth={st === "graph" ? 7 : 12} markerHeight={st === "graph" ? 7 : 12} markerUnits="userSpaceOnUse" orient="auto-start-reverse">
+          <path d={st === "graph" ? "M1,1.2 L8.6,5 L1,8.8" : "M0.5,1.2 L9.5,5 L0.5,8.8 L2.6,5 z"} className={`arrow st-${st}`} />
         </marker>
       ))}
     </defs>

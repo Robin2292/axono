@@ -353,14 +353,9 @@ function EdgePop({ p }: { p: Extract<Pop, { kind: "edge" }> }) {
   const e: ViewEdge | undefined = v ? [...v.edges, ...v.externalEdges].find((x) => x.id === p.edge) : undefined;
   if (!v) return <div className="pop-body"><div className="skeleton"><i /><i /></div></div>;
   if (!e) return <div className="pop-body"><p className="empty">—</p></div>;
-  // 按方向分组：source → target 一组，反方向（back）一组；组内按文字归在一起
-  const inSub = (id: string, root: string) => {
-    for (let x: string | undefined = id; x; x = app.index.byId.get(x)?.parent) if (x === root) return true;
-    return false;
-  };
-  // 一端可能是另一端的祖先（上级）：从更具体的那端判断
-  const fwd = e.links.filter((l) => inSub(l.from, e.source) && !inSub(l.from, e.target));
-  const rev = e.links.filter((l) => !fwd.includes(l));
+  // 按方向分组：source → target 一组，反方向（引擎标了 back）一组
+  const fwd = e.links.filter((l) => !l.back);
+  const rev = e.links.filter((l) => l.back);
   const group = (title: string, ls: typeof e.links) => {
     if (ls.length === 0) return null;
     // 组内按连接文字归类，条数多的在前："偏好 44"下面列"地面 → 高温"

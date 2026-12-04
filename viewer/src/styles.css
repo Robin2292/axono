@@ -265,8 +265,9 @@ a { cursor: pointer; color: inherit; text-decoration: none; }
 .pv-edge.hl .react-flow__edge-path { stroke: color-mix(in srgb, var(--accent) 55%, var(--edge)); }
 .edge-flow { fill: none; stroke: var(--accent); stroke-width: 2.2; stroke-dasharray: 2 10; stroke-linecap: round; opacity: 0.85; animation: flow 1.1s linear infinite; pointer-events: none; }
 @keyframes flow { to { stroke-dashoffset: -12; } }
-.arrow { fill: none; stroke: var(--edge); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
-.arrow.st-hl { stroke: var(--accent); }
+.arrow { fill: var(--edge); stroke: var(--edge); stroke-width: 0.8; stroke-linejoin: round; }
+.arrow.st-hl { fill: var(--accent); stroke: var(--accent); }
+.arrow.st-graph { fill: none; stroke-width: 1.6; stroke-linecap: round; }
 .arrow.st-graph { stroke: #a9abb5; }
 /* 标签层在连线之上（连线层被抬到 zIndex 1，卡片 2；标签不会和卡片重叠，引擎已避让） */
 .react-flow__edgelabel-renderer { z-index: 1000; }

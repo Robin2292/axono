@@ -7,7 +7,7 @@ import { type L0, type L1, l0, l1, l2 } from "./lod.js";
 import { Model, ROOT } from "./model.js";
 import { CONFIG_FILES, PARTS_DIR, loadProject, sha256, splitFrontmatter } from "./parse.js";
 import type { ChecklistItem, Issue, Part, Project } from "./types.js";
-import { computeView, matrixData } from "./views.js";
+import { type ViewEdge, computeView, matrixData } from "./views.js";
 
 export const PAGE_SIZE = 50;
 
@@ -97,9 +97,23 @@ export async function overview(ws: Workspace) {
     link_types: project.config.link_types.map((t) => `${t.id}=${t.label}`).join(", "),
     statuses: project.config.statuses.map((s) => `${s.id}=${s.label}`).join(", "),
     top: root.children.map(l0Line),
-    rollups: root.edges.map((e) => `${e.source} → ${e.target}: ${e.labels.map((l) => `${l.text}×${l.count}`).join("、")}（共 ${e.count}，直接 ${e.direct}）`),
+    rollups: root.edges.map((e) => `${edgeText(e)}（共 ${e.count}，直接 ${e.direct}）`),
     next: "对相关部件用 get_part（lod 1）；要看某个部件内部的结构用 get_view；改动前用 impact 看影响范围",
   };
+}
+
+/**
+ * 一条线的文字：一对部件只有一条线，两个方向分开写，例如
+ * "A → B: 驻守×1；B → A: 拥有×2"，不把反方向的连接写到同一个箭头下
+ */
+export function edgeText(e: ViewEdge): string {
+  const part = (back: boolean) => {
+    const ls = e.labels.filter((l) => !!l.back === back);
+    if (!ls.length) return "";
+    const [a, b] = back ? [e.target, e.source] : [e.source, e.target];
+    return `${a} → ${b}: ${ls.map((l) => `${l.text}×${l.count}`).join("、")}`;
+  };
+  return [part(false), part(true)].filter(Boolean).join("；");
 }
 
 const linkLine = (l: L1["outgoing"][number], arrow: string) =>
@@ -136,7 +150,7 @@ export async function getView(ws: Workspace, id?: string) {
   const { model } = await ws.load();
   const vid = id && id !== ROOT ? (requirePart(model, id), id) : ROOT;
   const v = computeView(model, vid);
-  const edge = (e: (typeof v.edges)[number]) => `${e.source} → ${e.target}: ${e.labels.map((l) => `${l.text}×${l.count}`).join("、")}${e.rollup ? `（汇总，直接 ${e.direct}）` : ""}`;
+  const edge = (e: (typeof v.edges)[number]) => `${edgeText(e)}${e.rollup ? `（汇总，直接 ${e.direct}）` : ""}`;
   const out: Record<string, unknown> = {
     id: vid,
     children: v.children.map(l0Line),

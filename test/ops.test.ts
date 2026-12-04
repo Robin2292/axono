@@ -2,7 +2,7 @@ import { cp, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { OpError, Workspace, check, createPart, expandChecklist, getPart, getView, impact, overview, paginate, replaceSection, search, updatePart } from "../src/ops.js";
+import { OpError, Workspace, check, createPart, edgeText, expandChecklist, getPart, getView, impact, overview, paginate, replaceSection, search, updatePart } from "../src/ops.js";
 
 const EXAMPLES = path.resolve(import.meta.dirname, "../examples");
 let dir = "";
@@ -186,5 +186,26 @@ describe("replaceSection", () => {
     const body = "\n开头\n\n## 甲\n旧\n```\n## 乙\n```\n\n## 乙\n乙的内容\n";
     expect(replaceSection(body, "乙", "新")).toBe("\n开头\n\n## 甲\n旧\n```\n## 乙\n```\n\n## 乙\n\n新\n");
     expect(replaceSection("\n## 甲\n旧\n", "丙", "新")).toBe("\n## 甲\n旧\n\n## 丙\n\n新\n");
+  });
+});
+
+describe("edgeText: one line per pair, both directions written separately", () => {
+  it("never puts reverse links under the forward arrow", () => {
+    const e = {
+      id: "e:B->A",
+      source: "B",
+      target: "A",
+      count: 3,
+      back: 1,
+      direct: 3,
+      rollup: false,
+      links: [],
+      labels: [
+        { text: "拥有", type: "relates", count: 2 },
+        { text: "驻守", type: "relates", count: 1, back: true as const },
+      ],
+    };
+    expect(edgeText(e)).toBe("B → A: 拥有×2；A → B: 驻守×1");
+    expect(edgeText({ ...e, back: 0, labels: [e.labels[0]] })).toBe("B → A: 拥有×2");
   });
 });

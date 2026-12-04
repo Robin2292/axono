@@ -103,7 +103,7 @@ function nodeWidth(S: LayoutSizes, name: string, hasStatus = false, hasTag = fal
 export const MAX_EDGE_LABELS = 2;
 
 /**
- * 线上的文字：只写两端正好是这两个方框的直接连接（"驻守""拥有"）；来自子孙的汇总连接不写字，
+ * 线上的文字：只写两端正好是这两个方框的直接连接（反方向的前面加"←"）（"驻守""拥有"）；来自子孙的汇总连接不写字，
  * 只用线的粗细表示条数，点开线才列出具体是哪些——"涉及 ×6 · 关联 ×3"这种计数看不出意思
  */
 export function edgeLabelText(e: ViewEdge, typeLabel: (type: string) => string = (t) => t): string {
@@ -127,8 +127,12 @@ export function edgeLabel(e: ViewEdge, _typeLabel: (type: string) => string = (t
   if (ds.length === 0) return { text: "" };
   const real = ds.filter((l) => !l.implicit);
   if (real.length === 0) return { text: implicitLabelText(ds.map((l) => l.text)) };
+  // 反方向（target → source）的连接在文字前加"←"：A → B 的线上"驻守 · ← 拥有"读作 A 驻守 B、B 拥有 A
   const counts = new Map<string, number>();
-  for (const l of real) counts.set(l.text, (counts.get(l.text) ?? 0) + 1);
+  for (const l of real) {
+    const t = l.back ? `← ${l.text}` : l.text;
+    counts.set(t, (counts.get(t) ?? 0) + 1);
+  }
   const shown = [...counts].map(([text, count], k) => ({ text, count, k })).sort((a, b) => b.count - a.count || a.k - b.k).map((x) => (x.count > 1 ? `${x.text} ×${x.count}` : x.text));
   let n = Math.min(MAX_EDGE_LABELS, shown.length);
   if (n > 1 && textWidth(shown.slice(0, n).join(" · ")) > LABEL_MAX_UNITS) n = 1;

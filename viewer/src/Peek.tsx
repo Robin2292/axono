@@ -16,6 +16,8 @@ export function peekSize(vw: number, vh: number): { w: number; h: number } {
   return { w: Math.round(Math.min(760, Math.max(320, vw * 0.52))), h: Math.round(Math.min(500, Math.max(240, vh * 0.56))) };
 }
 
+const PREFIX = "peek:";
+
 /** 预览里总是放下整张图（结构图的适配有"可读的最小缩放"，图大时只显示一部分；预览要先看到全貌） */
 function fitWhole(L: { width: number; height: number }, w: number, h: number) {
   const pad = 16;
@@ -26,7 +28,14 @@ function fitWhole(L: { width: number; height: number }, w: number, h: number) {
 function MiniDiagram({ view, w, h, onEnter }: { view: ViewJson; w: number; h: number; onEnter: (id: string) => void }) {
   const app = useApp();
   const layout = useMemo(() => layoutFor(view, pickDirection(view, w, h)), [view, w, h]);
-  const { nodes, edges } = useMemo(() => buildFlow(view, layout, { nameOf: app.nameOf }), [view, layout, app]);
+  // id 加前缀：预览和主图的悬停高亮是同一个全局状态，同名的卡片和线不能跟着主图一起亮
+  const { nodes, edges } = useMemo(() => {
+    const f = buildFlow(view, layout, { nameOf: app.nameOf });
+    return {
+      nodes: f.nodes.map((n) => ({ ...n, id: PREFIX + n.id })),
+      edges: f.edges.map((e) => ({ ...e, id: PREFIX + e.id, source: PREFIX + e.source, target: PREFIX + e.target })),
+    };
+  }, [view, layout, app]);
   return (
     <ReactFlowProvider>
       <div className="flow diagram peek-flow" style={{ width: w, height: h }}>
@@ -47,7 +56,8 @@ function MiniDiagram({ view, w, h, onEnter }: { view: ViewJson; w: number; h: nu
           zoomOnDoubleClick={false}
           proOptions={{ hideAttribution: true }}
           onNodeDoubleClick={(_, n) => {
-            const id = n.id.startsWith("frame:") ? n.id.slice(6) : n.id;
+            const raw = n.id.slice(PREFIX.length);
+            const id = raw.startsWith("frame:") ? raw.slice(6) : raw;
             if (id !== view.id && app.canEnter(id)) onEnter(id);
           }}
         />

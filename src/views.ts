@@ -8,7 +8,12 @@ export interface EdgeLabel {
   text: string;
   type: string;
   count: number;
+  /** 这些连接是 target → source 方向（和线的主方向相反） */
+  back?: true;
 }
+
+/** 线背后的一条具体连接；back 表示它是 target → source 方向 */
+export type EdgeLink = LinkRef & { back?: true };
 
 /**
  * 视图里两个方框之间的一条线，背后可能是多条具体连接。
@@ -27,7 +32,7 @@ export interface ViewEdge {
   /** 是否包含来自子孙的连接（需要点开才能看到具体是哪些） */
   rollup: boolean;
   labels: EdgeLabel[];
-  links: LinkRef[];
+  links: EdgeLink[];
   /** 背后全是矩阵推出的隐含连接：查看器画成淡的点线 */
   implicit?: boolean;
 }
@@ -92,33 +97,37 @@ export interface PartView {
   matrix?: MatrixData;
 }
 
-type Bucket = { a: string; b: string; ab: number; firstAB: boolean; links: Link[]; direct: number };
+type Bucket = { a: string; b: string; ab: number; firstAB: boolean; links: Link[]; fromA: boolean[]; direct: number };
 
 function addTo(map: Map<string, Bucket>, source: string, target: string, l: Link, direct: boolean) {
   // §7.2：同一对方框只有一条线，两个方向合在一起
   const [a, b] = source < target ? [source, target] : [target, source];
   const k = JSON.stringify([a, b]);
   let x = map.get(k);
-  if (!x) map.set(k, (x = { a, b, ab: 0, firstAB: source === a, links: [], direct: 0 }));
+  if (!x) map.set(k, (x = { a, b, ab: 0, firstAB: source === a, links: [], fromA: [], direct: 0 }));
   x.links.push(l);
+  x.fromA.push(source === a);
   if (source === a) x.ab++;
   if (direct) x.direct++;
 }
 
 function toEdges(model: Model, map: Map<string, Bucket>, prefix: string): ViewEdge[] {
   return [...map.values()].map((x) => {
-    const labels = new Map<string, EdgeLabel>();
-    for (const l of x.links) {
-      const text = model.linkText(l);
-      const k = JSON.stringify([l.type, text]);
-      const e = labels.get(k);
-      if (e) e.count++;
-      else labels.set(k, { text, type: l.type, count: 1 });
-    }
     // 方向取条数多的一边；一样多时取先出现的连接的方向
     const ba = x.links.length - x.ab;
     const forward = x.ab > ba || (x.ab === ba && x.firstAB);
     const [source, target] = forward ? [x.a, x.b] : [x.b, x.a];
+    /** 这条连接是不是 target → source 方向 */
+    const isBack = (k: number) => x.fromA[k] !== forward;
+    const labels = new Map<string, EdgeLabel>();
+    x.links.forEach((l, k) => {
+      const text = model.linkText(l);
+      const back = isBack(k);
+      const key = JSON.stringify([l.type, text, back]);
+      const e = labels.get(key);
+      if (e) e.count++;
+      else labels.set(key, { text, type: l.type, count: 1, ...(back ? { back: true as const } : {}) });
+    });
     const implicit = x.links.every((l) => l.implicit);
     return {
       id: `${prefix}:${source}->${target}`,
@@ -129,7 +138,7 @@ function toEdges(model: Model, map: Map<string, Bucket>, prefix: string): ViewEd
       direct: x.direct,
       rollup: x.direct < x.links.length,
       labels: [...labels.values()],
-      links: x.links.map((l) => linkRef(model, l)),
+      links: x.links.map((l, k): EdgeLink => (isBack(k) ? { ...linkRef(model, l), back: true } : linkRef(model, l))),
       ...(implicit ? { implicit: true } : {}),
     };
   });
