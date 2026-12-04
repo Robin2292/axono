@@ -252,6 +252,13 @@ a { cursor: pointer; color: inherit; text-decoration: none; }
 .ext-count { display: inline-flex; align-items: center; gap: 3px; margin-left: 2px; padding: 1px 7px 1px 5px; border-radius: 999px; background: var(--sunken); color: var(--muted); font-size: 11.5px; flex: none; }
 .ext-count .ico { width: 12px; height: 12px; }
 /* 矩阵推出的隐含连接：更淡的点线，标签也淡一些，和真实连接区分开 */
+/* 汇总线：图框到外部方框，常显但很淡，不带箭头；具体连线画出来时让位 */
+.pv-edge.summary .react-flow__edge-path { stroke: var(--edge); stroke-width: 1.25; opacity: 0.55; transition: opacity 0.3s var(--ease), stroke 0.3s; }
+.pv-edge.summary.yielded:not(.hl) .react-flow__edge-path { opacity: 0.12; }
+.pv-edge.summary.hl .react-flow__edge-path { opacity: 1; stroke-width: 1.5; }
+.edge-label.summary { pointer-events: none; color: var(--muted); font-size: 11.5px; background: var(--surface); border-color: var(--line-soft); transition: opacity 0.3s var(--ease); }
+.edge-label.summary.yielded:not(.hl) { opacity: 0.25; }
+.canvas-note { font-size: 12px; font-weight: 500; letter-spacing: 0.02em; color: var(--muted); white-space: nowrap; line-height: 18px; pointer-events: none; user-select: none; }
 .pv-edge.implicit .react-flow__edge-path { stroke-width: 1.6; stroke-dasharray: 0.1 5; opacity: 0.75; }
 .edge-label.implicit { color: var(--muted); border-style: dashed; font-style: normal; }
 .focusing .pv-edge:not(.hl) .react-flow__edge-path { opacity: 0.22; }
@@ -577,3 +584,52 @@ table.matrix td.blank, .matrix-legend .blank { color: var(--muted); background: 
   .scrim { z-index: 31; }
   .pops { z-index: 32; }
 }
+
+/* ---------- 预览：悬停子部件数或"›"弹出的缩略图 ---------- */
+.enter-hit { margin: -5px -6px -5px auto; display: inline-grid; place-items: center; width: 26px; height: 26px; border-radius: 8px; cursor: pointer; transition: background 0.2s; }
+.enter-hit .enter { margin-left: 0; }
+.enter-hit:hover { background: var(--accent-soft); }
+.enter-hit:hover .enter { color: var(--accent); }
+[data-peek] { cursor: pointer; }
+.card-foot .stat[data-peek]:hover, .card-foot .kids[data-peek]:hover b, .card-foot .stat[data-peek]:hover b { color: var(--accent); }
+.peek-chip { position: absolute; right: 10px; bottom: 9px; display: inline-flex; align-items: center; gap: 3px; padding: 2px 4px 2px 7px; border-radius: 999px; font-size: 11.5px; color: var(--muted); background: var(--surface); border: 1px solid var(--line-soft); transition: color 0.2s, border-color 0.2s, background 0.2s; }
+.peek-chip .ico { width: 12px; height: 12px; color: var(--faint); }
+.peek-chip .chev { transition: transform 0.3s var(--ease), color 0.2s; }
+.peek-chip b { font-weight: 500; }
+.peek-chip:hover { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 30%, transparent); background: var(--accent-soft); }
+.peek-chip:hover .ico { color: var(--accent); }
+.peek-chip:hover .chev { transform: translateX(2px); }
+.card.role-external.has-view .card-summary { padding-right: 58px; }
+
+.peek {
+  position: fixed;
+  z-index: 40;
+  padding: 10px 8px 8px;
+  background: var(--surface);
+  border: 1px solid var(--line-soft);
+  border-radius: 16px;
+  box-shadow: var(--pop-shadow);
+  animation: peekIn 0.18s var(--ease) both;
+}
+.peek.side-above { animation-name: peekInUp; }
+@keyframes peekIn { from { opacity: 0; transform: translateY(-4px) scale(0.98); } }
+@keyframes peekInUp { from { opacity: 0; transform: translateY(4px) scale(0.98); } }
+@media (prefers-reduced-motion: reduce) { .peek { animation: none; } }
+.peek-head { display: flex; align-items: center; gap: 7px; padding: 0 2px 8px 6px; min-width: 0; }
+.peek-head .kind-ico, .peek-head .ico { width: 16px; height: 16px; flex: none; }
+.peek-name { font-weight: 600; font-size: 13.5px; color: var(--fg); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.peek-count { font-size: 11.5px; color: var(--muted); white-space: nowrap; flex: none; }
+.peek-open { margin-left: auto; flex: none; display: inline-flex; align-items: center; gap: 2px; height: 26px; padding: 0 6px 0 10px; border: 0; border-radius: 999px; background: var(--accent-soft); color: var(--accent); font: inherit; font-size: 12px; font-weight: 500; cursor: pointer; transition: background 0.2s, transform 0.2s var(--ease); }
+.peek-open .ico { width: 13px; height: 13px; transition: transform 0.25s var(--ease); }
+.peek-open:hover { background: color-mix(in srgb, var(--accent) 16%, #fff); }
+.peek-open:hover .ico { transform: translateX(2px); }
+.peek-open:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.peek-body { border-radius: 10px; background: var(--bg); overflow: hidden; }
+.peek-map { display: block; }
+.pm-frame { fill: rgba(255, 255, 255, 0.6); stroke: var(--line); stroke-width: 1; }
+.pm-card { fill: var(--surface); stroke: var(--line); stroke-width: 0.8; }
+.pm-edge { fill: none; stroke: var(--edge); stroke-width: 1; }
+.pm-name { font-size: 10px; fill: var(--fg-2); font-weight: 500; }
+.peek-skel { height: 132px; background: linear-gradient(90deg, var(--bg) 0%, var(--sunken) 50%, var(--bg) 100%); background-size: 200% 100%; animation: skel 1.1s linear infinite; display: grid; place-items: center; font-size: 12px; color: var(--muted); }
+.peek-skel.failed { animation: none; }
+@keyframes skel { to { background-position: -200% 0; } }

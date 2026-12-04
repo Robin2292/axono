@@ -22,7 +22,7 @@ export type CardData = {
   marks?: FocusLink[];
   selected?: boolean;
   focused?: boolean;
-  /** 外部 / 上级卡片：和本视图之间的连接条数（连线收起时显示成徽标） */
+  /** 外部 / 上级卡片：和本视图之间的连接条数（连线收起、又没有汇总线时显示成徽标） */
   extLinks?: number;
 };
 export type CardNodeT = Node<CardData, "card">;
@@ -33,6 +33,9 @@ export const CardNode = memo(function CardNode({ id, data }: NodeProps<CardNodeT
   const { x, role, tier, marks } = data;
   const enter = app.canEnter(x.id);
   const kids = tier === "lg" && role === "child" ? (app.index.childrenOf.get(x.id) ?? []).map(app.nameOf) : [];
+  // 预览：子部件数和"›"是悬停触发区（data-peek），点"›"直接进入（data-peek-enter）
+  const peek = enter && role !== "ancestor" ? x.id : undefined;
+  const nKids = app.index.childrenOf.get(x.id)?.length ?? 0;
   return (
     <div
       className={`card tier-${tier} role-${role} st-${x.status || "none"} ${enter ? "has-view" : ""} ${hover} ${data.selected ? "selected" : ""} ${data.focused ? "kfocus" : ""}`}
@@ -56,13 +59,13 @@ export const CardNode = memo(function CardNode({ id, data }: NodeProps<CardNodeT
       {role === "child" && (
         <div className="card-foot">
           {kids.length > 0 ? (
-            <span className="kids" title={kids.join("、")}>
+            <span className="kids" title={kids.join("、")} data-peek={peek}>
               <Icon name="children" />
               <span className="kids-names">{kids.join(" · ")}</span>
               <b className="num">{kids.length}</b>
             </span>
           ) : x.children ? (
-            <span className="stat" title={`子部件 ${x.children}`}>
+            <span className="stat" title={`子部件 ${x.children}`} data-peek={peek}>
               <Icon name="children" />
               <b className="num">{x.children}</b>
             </span>
@@ -71,8 +74,19 @@ export const CardNode = memo(function CardNode({ id, data }: NodeProps<CardNodeT
             <Icon name="links" />
             <b className="num">{x.internalLinks + x.externalLinks}</b>
           </span>
-          {enter && <Icon name="enter" label="可以进入" className="enter" />}
+          {enter && (
+            <span className="enter-hit" data-peek={peek} data-peek-enter={x.id} title="进入（悬停看预览）">
+              <Icon name="enter" label="进入" className="enter" />
+            </span>
+          )}
         </div>
+      )}
+      {role === "external" && peek && (
+        <span className="peek-chip" data-peek={peek} data-peek-enter={x.id} title="进入这个分区（悬停看预览）">
+          <Icon name="children" />
+          <b className="num">{nKids}</b>
+          <Icon name="enter" className="chev" />
+        </span>
       )}
       {marks && marks.length > 0 && (
         <div className="focus-mark" title={marks.map((f) => `${app.nameOf(f.link.from)} ${f.link.text} ${app.nameOf(f.link.to)}`).join("\n")}>
@@ -80,6 +94,19 @@ export const CardNode = memo(function CardNode({ id, data }: NodeProps<CardNodeT
           <b className="num">{marks.length}</b>
         </div>
       )}
+    </div>
+  );
+});
+
+export type NoteData = { text: string };
+export type NoteNodeT = Node<NoteData, "note">;
+
+/** 画布上的小标题（不可交互），例如外部方框那一列上方的"相关的其他分区" */
+export const NoteNode = memo(function NoteNode({ data }: NodeProps<NoteNodeT>) {
+  return (
+    <div className="canvas-note">
+      <Handles />
+      {data.text}
     </div>
   );
 });
@@ -116,6 +143,10 @@ export type RoutedData = {
   collapsed?: boolean;
   /** 收起的连线连着选中的卡片：一直画着 */
   pinned?: boolean;
+  /** 汇总线：图框到一个外部方框，常显、较淡、不带箭头；名字用于提示 */
+  summary?: { name: string };
+  /** 汇总线对应的具体连线正在画着（选中的卡片连着它）：汇总线让位淡出 */
+  yielded?: boolean;
 };
 export type RoutedEdgeT = Edge<RoutedData, "routed">;
 
@@ -141,6 +172,24 @@ export const RoutedEdge = memo(function RoutedEdge({ id, data }: EdgeProps<Route
   if (!data) return null;
   const d = roundedPath(data.points);
   const lb = data.label;
+  if (data.summary) {
+    const tip = `和「${data.summary.name}」之间共 ${data.count} 条连接；悬停图框里的卡片或这条线，画出具体连线`;
+    return (
+      <>
+        <g className={`pv-edge summary ${data.yielded ? "yielded" : ""} ${hover}`}>
+          <title>{tip}</title>
+          <BaseEdge id={id} path={d} interactionWidth={14} />
+        </g>
+        {lb && (
+          <EdgeLabelRenderer>
+            <div className={`edge-label summary nodrag nopan ${data.yielded ? "yielded" : ""} ${hover}`} style={{ transform: `translate(${lb.x}px, ${lb.y}px)`, width: lb.width, height: lb.height }} title={tip}>
+              {lb.text}
+            </div>
+          </EdgeLabelRenderer>
+        )}
+      </>
+    );
+  }
   return (
     <>
       <g className={`pv-edge st-${data.status} ${data.implicit ? "implicit" : data.rollup ? "rollup" : "direct"} ${data.collapsed ? "collapsed" : ""} ${data.pinned ? "pinned" : ""} ${hover}`}>

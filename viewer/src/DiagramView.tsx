@@ -6,12 +6,13 @@ import { loadView, prefetchPart, prefetchView } from "./data";
 import { MATRIX_TYPE_LABEL } from "../../src/model";
 import { measuredLayout } from "./measure";
 import { edgeStatus, fitViewport as fitFor, layoutFor, nearestInDirection, needsRedecide, pickDirection, revealViewport, type Dir, type LayoutDir } from "./logic";
-import { ArrowDefs, CardNode, FrameNode, RoutedEdge, type CardNodeT, type FrameNodeT, type RoutedEdgeT } from "./flow-parts";
+import { ArrowDefs, CardNode, FrameNode, NoteNode, RoutedEdge, type CardNodeT, type FrameNodeT, type NoteNodeT, type RoutedEdgeT } from "./flow-parts";
 import { navigate, setHover, subscribeFocusing, useRoute } from "./store";
 import type { ViewJson, ViewLayout } from "./types";
 import { ZoomControls } from "./ZoomControls";
+import { PeekPreview, type Anchor } from "./Peek";
 
-const nodeTypes = { card: CardNode, frame: FrameNode };
+const nodeTypes = { card: CardNode, frame: FrameNode, note: NoteNode };
 const edgeTypes = { routed: RoutedEdge };
 const FRAME = (id: string) => `frame:${id}`;
 
@@ -94,7 +95,7 @@ function DiagramInner({ viewId }: { viewId: string }) {
   const { nodes, edges, adjacency } = useMemo(() => {
     if (!view || !layout) return { nodes: [], edges: [], adjacency: new Map<string, Set<string>>() };
     const tier = view.id === "root" ? "lg" : "md";
-    const nodes: (CardNodeT | FrameNodeT)[] = [];
+    const nodes: (CardNodeT | FrameNodeT | NoteNodeT)[] = [];
     if (layout.frame && view.focus) {
       const f = layout.frame;
       nodes.push({ id: FRAME(view.id), type: "frame", position: { x: f.x, y: f.y }, width: f.width, height: f.height, data: { x: view.focus, name: view.name }, zIndex: 0, draggable: false, selectable: false, focusable: false });
@@ -118,7 +119,7 @@ function DiagramInner({ viewId }: { viewId: string }) {
         position: { x: b.x, y: b.y },
         width: b.width,
         height: b.height,
-        data: { x, role, tier, index: i++, marks: marks.get(x.id), selected: x.id === selected, focused: x.id === focusId, extLinks: role === "child" ? undefined : extCount.get(x.id) },
+        data: { x, role, tier, index: i++, marks: marks.get(x.id), selected: x.id === selected, focused: x.id === focusId, extLinks: role === "child" || layout.summaries?.[x.id] ? undefined : extCount.get(x.id) },
         zIndex: 2,
         draggable: false,
         selectable: false,
@@ -128,6 +129,10 @@ function DiagramInner({ viewId }: { viewId: string }) {
     for (const x of view.externals.filter((e) => e.placement === "top")) card(x, "ancestor");
     for (const c of view.children) card(c, "child");
     for (const x of view.externals.filter((e) => e.placement !== "top")) card(x, "external");
+    if (layout.externalTitle) {
+      const t = layout.externalTitle;
+      nodes.push({ id: "note:external", type: "note", position: { x: t.x, y: t.y }, width: t.width, height: t.height, data: { text: t.text }, zIndex: 1, draggable: false, selectable: false, focusable: false });
+    }
 
     const adjacency = new Map<string, Set<string>>();
     const rel = (a: string, b: string) => (adjacency.get(a) ?? adjacency.set(a, new Set()).get(a)!).add(b);
@@ -157,8 +162,31 @@ function DiagramInner({ viewId }: { viewId: string }) {
       rel(e.id, s);
       rel(e.id, t);
     }
+    // 汇总线：每个外部方框一条，常显；悬停这条线时画出它代表的具体连线。
+    // 选中的卡片连着这个外部方框时，具体连线一直画着，汇总线让位淡出
+    for (const [xid, sm] of Object.entries(layout.summaries ?? {})) {
+      if (!layout.nodes[xid] || sm.points.length < 2) continue;
+      const sid = `sum:${xid}`;
+      const detail = view.externalEdges.filter((e) => e.source === xid || e.target === xid);
+      edges.push({
+        id: sid,
+        type: "routed",
+        source: FRAME(view.id),
+        target: xid,
+        zIndex: 0,
+        selectable: false,
+        focusable: false,
+        data: { points: sm.points, label: sm.label, status: "v1", rollup: true, count: sm.count, direct: 0, summary: { name: app.nameOf(xid) }, yielded: !!selected && detail.some((e) => e.source === selected || e.target === selected) },
+      });
+      const related = new Set<string>([FRAME(view.id), xid]);
+      for (const e of detail) {
+        related.add(e.id);
+        for (const k of [e.source, e.target]) related.add(k === view.id ? FRAME(view.id) : k);
+      }
+      adjacency.set(sid, related);
+    }
     return { nodes, edges, adjacency };
-  }, [view, layout, selected, focusId]);
+  }, [view, layout, selected, focusId, app]);
 
   // ---------- 视口：适配全图；换视图时做推拉过渡 ----------
   const fitViewport = useCallback(
@@ -249,13 +277,69 @@ function DiagramInner({ viewId }: { viewId: string }) {
   };
   const nodeIdOf = (id: string) => (id.startsWith("frame:") ? id.slice(6) : id);
 
+  // ---------- 预览：悬停子部件数或"›"约 300 ms 弹出缩略图；移进浮窗保持，离开 150 ms 后关闭 ----------
+  const [peek, setPeek] = useState<{ id: string; anchor: Anchor } | null>(null);
+  const peekTimer = useRef(0);
+  const anchorOf = (id: string): Anchor | null => {
+    const el = wrapEl?.querySelector<HTMLElement>(`.react-flow__node[data-id="${CSS.escape(id)}"]`);
+    if (!el) return null;
+    const r = el.getBoundingClientRect();
+    return { left: r.left, top: r.top, right: r.right, bottom: r.bottom };
+  };
+  const showPeek = (id: string) => {
+    const anchor = anchorOf(id);
+    if (anchor) setPeek({ id, anchor });
+  };
+  const closeSoon = () => {
+    clearTimeout(peekTimer.current);
+    peekTimer.current = window.setTimeout(() => setPeek(null), 150);
+  };
+  useEffect(() => {
+    setPeek(null);
+    return () => clearTimeout(peekTimer.current);
+  }, [viewId]);
+  useEffect(() => {
+    if (!wrapEl) return;
+    const trigger = (ev: Event) => (ev.target as Element).closest?.("[data-peek]") as HTMLElement | null;
+    const over = (ev: PointerEvent) => {
+      const t = trigger(ev);
+      if (!t || ev.pointerType !== "mouse") return;
+      const id = t.dataset.peek!;
+      prefetchView(id);
+      clearTimeout(peekTimer.current);
+      peekTimer.current = window.setTimeout(() => showPeek(id), peek?.id === id ? 0 : 300);
+    };
+    const out = (ev: PointerEvent) => {
+      const t = trigger(ev);
+      if (!t || (ev.relatedTarget instanceof Node && t.contains(ev.relatedTarget))) return;
+      closeSoon();
+    };
+    // 点"›"直接进入（触屏也一样），不触发卡片的单击（捕获阶段拦下，React Flow 收不到）
+    const click = (ev: MouseEvent) => {
+      const t = (ev.target as Element).closest?.("[data-peek-enter]") as HTMLElement | null;
+      if (!t) return;
+      ev.stopPropagation();
+      ev.preventDefault();
+      setPeek(null);
+      void enter(t.dataset.peekEnter!);
+    };
+    wrapEl.addEventListener("pointerover", over);
+    wrapEl.addEventListener("pointerout", out);
+    wrapEl.addEventListener("click", click, true);
+    return () => {
+      wrapEl.removeEventListener("pointerover", over);
+      wrapEl.removeEventListener("pointerout", out);
+      wrapEl.removeEventListener("click", click, true);
+    };
+  });
+
   // 键盘：方向键在卡片间移动（必要时平移让它可见），Enter 打开浮窗，浮窗已开着时再按 Enter 进入，Shift+Enter 直接进入
   useEffect(() => {
     if (!layout) return;
     const keys: Record<string, Dir> = { ArrowUp: "up", ArrowDown: "down", ArrowLeft: "left", ArrowRight: "right" };
     const onKey = (ev: KeyboardEvent) => {
       if (ev.metaKey || ev.ctrlKey || ev.altKey) return;
-      if (ev.target instanceof Element && ev.target.closest("input, textarea, select, .pop")) return;
+      if (ev.target instanceof Element && ev.target.closest("input, textarea, select, .pop, .peek")) return;
       const dir = keys[ev.key];
       if (dir) {
         ev.preventDefault();
@@ -273,6 +357,13 @@ function DiagramInner({ viewId }: { viewId: string }) {
         const sy = vp.y + b.y * vp.zoom;
         if (sx < 0 || sy < 0 || sx + b.width * vp.zoom > size.w || sy + b.height * vp.zoom > size.h)
           void rf.setCenter(b.x + b.width / 2, b.y + b.height / 2, { zoom: vp.zoom, duration: 220 });
+      } else if (ev.key === " " && focusId) {
+        // Space：显示或隐藏聚焦卡片的预览
+        ev.preventDefault();
+        if (peek?.id === focusId) setPeek(null);
+        else if (app.canEnter(focusId)) showPeek(focusId);
+      } else if (ev.key === "Escape" && peek) {
+        setPeek(null);
       } else if (ev.key === "Enter" && focusId) {
         ev.preventDefault();
         const open = top?.kind === "part" && top.id === focusId;
@@ -327,13 +418,27 @@ function DiagramInner({ viewId }: { viewId: string }) {
           onNodeMouseLeave={() => setHover(null)}
           onEdgeMouseEnter={(_, e) => setHover({ id: e.id, related: adjacency.get(e.id) ?? new Set() })}
           onEdgeMouseLeave={() => setHover(null)}
-          onEdgeClick={(_, e) => navigate({ pops: [...route.pops, { kind: "edge", view: viewId, edge: e.id }] })}
+          onEdgeClick={(_, e) => (e.id.startsWith("sum:") ? openPart(e.id.slice(4)) : navigate({ pops: [...route.pops, { kind: "edge", view: viewId, edge: e.id }] }))}
           onPaneClick={() => route.pops.length && navigate({ pops: [] })}
+          onMoveStart={() => setPeek(null)}
         />
       )}
       </div>
       {layout && <ZoomControls onFit={() => void rf.setViewport(fitViewport(layout), { duration: 300 })} />}
       <LabelClicks viewId={viewId} />
+      {peek && (
+        <PeekPreview
+          key={peek.id}
+          id={peek.id}
+          anchor={peek.anchor}
+          onOpen={() => {
+            setPeek(null);
+            void enter(peek.id);
+          }}
+          onPointerEnter={() => clearTimeout(peekTimer.current)}
+          onPointerLeave={closeSoon}
+        />
+      )}
     </div>
   );
 }

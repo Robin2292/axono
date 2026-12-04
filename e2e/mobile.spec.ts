@@ -23,3 +23,14 @@ test("mobile: no horizontal overflow and 44px zoom buttons", async ({ page }) =>
   const b = (await page.locator(".zoom-controls button").first().boundingBox())!;
   expect(Math.round(b.width)).toBeGreaterThanOrEqual(44);
 });
+
+test("mobile: tapping a card's › enters directly (no hover preview on touch)", async ({ page }) => {
+  await page.goto(NOVA);
+  const card = node(page, "精灵");
+  await expect(card).toBeVisible();
+  await page.waitForTimeout(600);
+  await card.locator(".enter-hit").tap();
+  await expect(node(page, "精灵物种")).toBeVisible();
+  await expect(page.locator(".peek")).toHaveCount(0);
+  await expect(page.locator(".pop")).toHaveCount(0);
+});

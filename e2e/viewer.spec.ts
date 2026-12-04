@@ -154,8 +154,9 @@ test("sub-views: links to the outside are collapsed; hover or select a card to d
   const total = await page.locator(".pv-edge.collapsed").count();
   expect(total).toBeGreaterThan(0);
   expect(await shown()).toBe(0);
-  // 外部卡片上有连接数徽标
-  await expect(node(page, "世界").locator(".ext-count .num")).toHaveText(/^\d+$/);
+  // 外部卡片有一条常显的汇总线，线上标"×条数"（不再用卡片上的徽标）
+  await expect(node(page, "世界").locator(".ext-count")).toHaveCount(0);
+  await expect(page.locator('.react-flow__edge[data-id="sum:世界"] .pv-edge.summary')).toHaveCount(1);
   // 悬停一张内部卡片：只画出和它相关的外部连线
   await node(page, "属性").hover();
   await page.waitForTimeout(400);
@@ -186,10 +187,117 @@ test("no visible edge label overlaps a card (DOM boxes)", async ({ page }) => {
     const bad = await page.evaluate(() => {
       const rect = (e: Element) => e.getBoundingClientRect();
       const hit = (a: DOMRect, b: DOMRect) => a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1;
-      const cards = [...document.querySelectorAll(".card, .frame-title")].map((c) => ({ id: c.textContent?.slice(0, 12), r: rect(c) }));
+      const cards = [...document.querySelectorAll(".card, .frame-title, .canvas-note")].map((c) => ({ id: c.textContent?.slice(0, 12), r: rect(c) }));
       const labels = [...document.querySelectorAll(".edge-label")].filter((l) => getComputedStyle(l).opacity !== "0");
       return labels.flatMap((l) => cards.filter((c) => hit(rect(l), c.r)).map((c) => `${l.textContent} × ${c.id}`));
     });
     expect(bad, view).toEqual([]);
   }
+});
+
+const at = (view: string) => `${NOVA}#${encodeURIComponent(JSON.stringify({ view, mode: "diagram", pops: [] }))}`;
+
+test("sub-views: every outside card has an always-visible summary line (×N) under a 相关的其他分区 heading; hovering fades it in favour of the detailed links", async ({ page }) => {
+  await page.goto(at("精灵"));
+  await expect(node(page, "精灵物种")).toBeVisible();
+  await page.waitForTimeout(800);
+  await expect(page.locator(".canvas-note")).toHaveText("相关的其他分区");
+  const outside = await page.locator(".card.role-external").evaluateAll((els) => els.map((e) => e.closest(".react-flow__node")!.getAttribute("data-id")!));
+  expect(outside.length).toBeGreaterThan(0);
+  for (const id of outside) {
+    const label = page.locator(`.edge-label.summary`).filter({ hasText: /^×\d+$/ });
+    await expect(label.first()).toBeVisible();
+    const path = page.locator(`.react-flow__edge[data-id="sum:${id}"] .react-flow__edge-path`);
+    await expect(path).toHaveCount(1);
+    expect(Number(await path.evaluate((e) => getComputedStyle(e).opacity))).toBeGreaterThan(0.3);
+  }
+  // 汇总线上的数字等于外部卡片和本视图之间的连接条数
+  const labels = await page.locator(".edge-label.summary").allTextContents();
+  expect(labels.length).toBe(outside.length);
+  // 悬停一张内部卡片：它的具体外部连线画出来，汇总线淡下去
+  const sumOpacity = () => page.locator('.react-flow__edge[data-id="sum:世界"] .react-flow__edge-path').evaluate((e) => Number(getComputedStyle(e).opacity));
+  const before = await sumOpacity();
+  await node(page, "属性").hover();
+  await page.waitForTimeout(450);
+  expect(await sumOpacity()).toBeLessThan(before);
+  // 悬停汇总线本身：画出它代表的具体连线
+  await page.mouse.move(5, 300);
+  await page.waitForTimeout(400);
+  const box = (await page.locator('.react-flow__edge[data-id="sum:世界"] .react-flow__edge-path').boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.waitForTimeout(450);
+  const shown = await page.locator(".pv-edge.collapsed.hl").count();
+  expect(shown).toBeGreaterThan(0);
+});
+
+test("root view has no summary lines and no outside heading", async ({ page }) => {
+  await page.goto(NOVA);
+  await expect(node(page, "精灵")).toBeVisible();
+  await page.waitForTimeout(600);
+  await expect(page.locator(".pv-edge.summary")).toHaveCount(0);
+  await expect(page.locator(".canvas-note")).toHaveCount(0);
+});
+
+test("hover preview: hovering a card's › shows a thumbnail of its sub-view beside the card; 打开 enters it", async ({ page }) => {
+  await page.goto(NOVA);
+  const card = node(page, "精灵");
+  await expect(card).toBeVisible();
+  await page.waitForTimeout(600);
+  await card.locator(".enter-hit").hover();
+  const peek = page.locator(".peek");
+  await expect(peek).toBeVisible({ timeout: 2000 });
+  await expect(peek.locator(".peek-name")).toHaveText("精灵");
+  await expect(peek.locator(".peek-count")).toHaveText(/\d+ 个子部件/);
+  await expect(peek.locator(".peek-map .pm-card").first()).toBeVisible();
+  // 浮窗不盖住被悬停的卡片
+  const a = (await card.boundingBox())!;
+  const b = (await peek.boundingBox())!;
+  const overlap = a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+  expect(overlap).toBe(false);
+  // 移进浮窗保持打开；离开后关闭
+  await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2, { steps: 4 });
+  await page.waitForTimeout(400);
+  await expect(peek).toBeVisible();
+  await page.mouse.move(5, 300);
+  await expect(peek).toHaveCount(0, { timeout: 1500 });
+  // 再悬停，点"打开"：进入子视图
+  await card.locator(".enter-hit").hover();
+  await expect(peek).toBeVisible({ timeout: 2000 });
+  await peek.locator(".peek-open").hover();
+  await peek.locator(".peek-open").click();
+  await expect.poll(async () => (await route(page)).view).toBe("精灵");
+  await expect(node(page, "精灵物种")).toBeVisible();
+});
+
+test("hover preview: outside cards have a › chip with the same preview; clicking › enters directly", async ({ page }) => {
+  await page.goto(at("精灵"));
+  await expect(node(page, "精灵物种")).toBeVisible();
+  await page.waitForTimeout(800);
+  const chip = node(page, "世界").locator(".peek-chip");
+  await chip.hover();
+  await expect(page.locator(".peek .peek-name")).toHaveText("世界", { timeout: 2000 });
+  await page.mouse.move(5, 300);
+  await expect(page.locator(".peek")).toHaveCount(0, { timeout: 1500 });
+  await chip.click();
+  await expect.poll(async () => (await route(page)).view).toBe("世界");
+  await expect(page.locator(".pop")).toHaveCount(0);
+});
+
+test("hover preview: Space toggles the preview of the focused card; Enter still opens the popover", async ({ page }) => {
+  await page.goto(NOVA);
+  await expect(node(page, "精灵")).toBeVisible();
+  await page.waitForTimeout(600);
+  await page.locator(".react-flow__pane").click({ position: { x: 5, y: 5 } });
+  // 方向键走到一张能进入的卡片（不能进入的卡片按 Space 没有预览）
+  for (const key of ["ArrowRight", "ArrowDown", "ArrowLeft", "ArrowDown", "ArrowRight", "ArrowUp"]) {
+    await page.keyboard.press(key);
+    if (await page.locator(".card.kfocus.has-view").count()) break;
+  }
+  const focused = await page.locator(".card.kfocus.has-view").evaluate((e) => e.closest(".react-flow__node")!.getAttribute("data-id"));
+  await page.keyboard.press(" ");
+  await expect(page.locator(".peek .peek-name")).toHaveText(focused!);
+  await page.keyboard.press(" ");
+  await expect(page.locator(".peek")).toHaveCount(0);
+  await page.keyboard.press("Enter");
+  await expect(page.locator(".pop.top h2")).toHaveText(focused!);
 });

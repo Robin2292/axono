@@ -65,6 +65,23 @@ export function revealViewport(
   return { x: vp.x + dx, y: vp.y + dy, zoom: vp.zoom };
 }
 
+/** 卡片在屏幕上的框（视口坐标） */
+export type Anchor = { left: number; top: number; right: number; bottom: number };
+
+/**
+ * 浮窗放在哪里：不盖住卡片本身。优先放卡片下方，放不下放上方，再不行放右边或左边；水平方向贴着卡片左边，靠近视口边缘时往回收
+ */
+export function peekPosition(a: Anchor, size: { w: number; h: number }, vw: number, vh: number, gap = 8, margin = 8): { left: number; top: number; side: "below" | "above" | "right" | "left" } {
+  const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(Math.max(lo, hi), v));
+  const x = clamp(a.left, margin, vw - margin - size.w);
+  if (a.bottom + gap + size.h <= vh - margin) return { left: x, top: a.bottom + gap, side: "below" };
+  if (a.top - gap - size.h >= margin) return { left: x, top: a.top - gap - size.h, side: "above" };
+  const y = clamp(a.top, margin, vh - margin - size.h);
+  if (a.right + gap + size.w <= vw - margin) return { left: a.right + gap, top: y, side: "right" };
+  if (a.left - gap - size.w >= margin) return { left: a.left - gap - size.w, top: y, side: "left" };
+  return { left: x, top: clamp(a.bottom + gap, margin, vh - margin - size.h), side: "below" };
+}
+
 /** 只有一个顶层部件、并且能进入时，根视图直接显示它的子视图（面包屑仍从"总览"开始） */
 export function effectiveView(index: Pick<ProjectIndex, "top" | "byId">, view: string): string {
   if (view !== "root") return index.byId.has(view) ? view : "root";
