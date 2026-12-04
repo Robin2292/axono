@@ -94,7 +94,7 @@ function ViewCard({ v }: { v: ViewEntry }) {
           <span className="ov-name">{root ? "总览" : v.name}</span>
         </div>
         <div className="ov-path">{root ? app.index.name : v.path.length ? v.path.join(" › ") : "顶层"}</div>
-        {v.summary && <p className="ov-summary">{v.summary}</p>}
+        {v.summary && !root && <p className="ov-summary">{v.summary}</p>}
         <div className="ov-stats">
           <span>
             <Icon name="children" /> {v.children}

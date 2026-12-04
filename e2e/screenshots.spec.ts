@@ -59,6 +59,35 @@ test.describe("desktop 1440×900", () => {
     await page.keyboard.press("ArrowRight");
     await settle(page, 300);
     await shot(page, "nova-8-keyboard-ports");
+
+    // 悬停"›"：完整的子视图预览
+    await page.goto(at(NOVA, { view: "root" }));
+    await expect(node(page, "精灵")).toBeVisible();
+    await settle(page);
+    await node(page, "精灵").locator(".enter-hit").hover();
+    await expect(page.locator(".peek .react-flow__node").first()).toBeVisible();
+    await settle(page, 600);
+    await shot(page, "nova-9-peek");
+
+    // 点连线：按方向、连接文字分组的明细
+    await page.mouse.move(5, 300);
+    const edge = await page.locator(".react-flow__edge").evaluateAll((els) => els.map((e) => e.getAttribute("data-id")).find((id) => id?.includes("精灵") && id.includes("世界")));
+    await page.goto(at(NOVA, { view: "root", pops: [{ kind: "edge", view: "root", edge }] }));
+    await expect(page.locator(".pop .link-group").first()).toBeVisible();
+    await settle(page);
+    await shot(page, "nova-10-edge-detail");
+
+    // 点 logo：视图切换面板；全部视图页
+    await page.goto(at(NOVA, { view: "精灵" }));
+    await expect(node(page, "精灵物种")).toBeVisible();
+    await page.locator(".brand").click();
+    await expect(page.locator(".switcher")).toBeVisible();
+    await settle(page, 300);
+    await shot(page, "nova-11-switcher");
+    await page.goto(at(NOVA, { view: ":all" }));
+    await expect(page.locator(".ov-card .thumb").first()).toBeVisible();
+    await settle(page);
+    await shot(page, "nova-12-all-views");
   });
 
   test("car", async ({ page }) => {

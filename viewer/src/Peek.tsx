@@ -6,7 +6,7 @@ import { useApp } from "./context";
 import { loadView } from "./data";
 import { buildFlow, edgeTypes, nodeTypes } from "./flow-build";
 import { Icon, KindIcon } from "./icons";
-import { fitViewport, layoutFor, peekPlacement, pickDirection, type Anchor } from "./logic";
+import { layoutFor, peekPlacement, pickDirection, type Anchor } from "./logic";
 import type { ViewJson } from "./types";
 
 export type { Anchor };
@@ -14,6 +14,13 @@ export type { Anchor };
 /** 预览框的大小：屏幕的一半左右，封顶 760 × 500 */
 export function peekSize(vw: number, vh: number): { w: number; h: number } {
   return { w: Math.round(Math.min(760, Math.max(320, vw * 0.52))), h: Math.round(Math.min(500, Math.max(240, vh * 0.56))) };
+}
+
+/** 预览里总是放下整张图（结构图的适配有"可读的最小缩放"，图大时只显示一部分；预览要先看到全貌） */
+function fitWhole(L: { width: number; height: number }, w: number, h: number) {
+  const pad = 16;
+  const zoom = Math.min(1.2, (w - 2 * pad) / L.width, (h - 2 * pad) / L.height);
+  return { zoom, x: (w - L.width * zoom) / 2, y: (h - L.height * zoom) / 2 };
 }
 
 function MiniDiagram({ view, w, h, onEnter }: { view: ViewJson; w: number; h: number; onEnter: (id: string) => void }) {
@@ -28,7 +35,7 @@ function MiniDiagram({ view, w, h, onEnter }: { view: ViewJson; w: number; h: nu
           edges={edges}
           nodeTypes={nodeTypes}
           edgeTypes={edgeTypes}
-          defaultViewport={fitViewport(layout, w, h, Object.keys(layout.nodes).length)}
+          defaultViewport={fitWhole(layout, w, h)}
           minZoom={0.1}
           maxZoom={2}
           nodesDraggable={false}
