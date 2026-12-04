@@ -1,0 +1,110 @@
+// 验证用：Nova 世界模型的"精灵"分区 + 部分"世界"分区 + 栖息偏好矩阵
+specification {
+  element area {
+    style { shape rectangle }
+  }
+  element entity
+  element enumset
+  element value {
+    style { shape rectangle size small }
+  }
+  element rule {
+    style { shape document }
+  }
+  relationship prefers
+  relationship contains
+  tag later
+}
+
+model {
+  world = area '世界' {
+    description '星球、区域和环境'
+    region = entity '区域' {
+      description '星球的一部分，具有区域特征和环境危害'
+      metadata { status 'v1' }
+    }
+    hazard = entity '环境危害' {
+      description '需要能力或装备才能通过的障碍'
+    }
+    feature = enumset '区域特征' {
+      description '区域的环境标签'
+      hot = value '高温'
+      water = value '水域'
+      forest = value '森林'
+      ruins = value '金属遗迹'
+    }
+  }
+
+  sprites = area '精灵' {
+    description '精灵的设计概念：物种、个体、能力'
+    element_ = enumset '属性' {
+      description '战斗属性，也决定栖息偏好和默认能力'
+      grass = value '草'
+      fire = value '火'
+      waterT = value '水'
+      electric = value '电'
+    }
+    species = entity '精灵物种' {
+      description """
+        **设计时定好的一类精灵**，决定属性、体型、栖息和进化。
+
+        | 分组 | 字段 | 默认从哪来 |
+        | --- | --- | --- |
+        | 战斗 | 主属性 | 物种设计 |
+        | 生态 | 栖息偏好 | 从主属性继承 |
+      """
+      metadata { status 'v1' }
+    }
+    individual = entity '精灵个体' {
+      description '捕获或遇到时生成的一只精灵'
+    }
+    ability = entity '探索能力' {
+      description '飞行、游泳、照明等'
+    }
+  }
+
+  habitatRule = rule '栖息偏好' {
+    description '每种属性对每种区域特征的偏好（矩阵）'
+  }
+
+  // 关系
+  sprites.species -> sprites.element_ '决定主属性' {
+    metadata { card '0..n:1' }
+  }
+  sprites.species -> sprites.individual '生成'
+  // 发现：LikeC4 不允许元素连向自己（"进化为""捕食"这类自连接报错），只能写进 description
+  sprites.element_ -> sprites.ability '默认提供'
+  sprites.ability -> world.hazard '可以通过'
+  world.region -> world.feature '具有'
+  world.region -> world.hazard '设有'
+  habitatRule -> sprites.element_ '行维度'
+  habitatRule -> world.feature '列维度'
+
+  // 矩阵的格子：属性取值 -> 特征取值，值放在 metadata
+  sprites.element_.grass -[prefers]-> world.feature.forest '偏好' { metadata { value '偏好' } }
+  sprites.element_.grass -[prefers]-> world.feature.hot '排斥' { metadata { value '排斥' } }
+  sprites.element_.fire -[prefers]-> world.feature.hot '偏好' { metadata { value '偏好' } }
+  sprites.element_.fire -[prefers]-> world.feature.water '排斥' { metadata { value '排斥' } }
+  sprites.element_.waterT -[prefers]-> world.feature.water '偏好' { metadata { value '偏好' } }
+  sprites.element_.electric -[prefers]-> world.feature.ruins '偏好' { metadata { value '偏好' } }
+  sprites.element_.electric -[prefers]-> world.feature.water '排斥' { metadata { value '排斥' } }
+}
+
+views {
+  view index {
+    title 'Nova 世界模型（验证）'
+    include *
+  }
+  view sprites of sprites {
+    title '精灵分区'
+    include *
+  }
+  view world of world {
+    title '世界分区'
+    include *
+  }
+  view elementView of sprites.element_ {
+    title '属性'
+    include *
+  }
+}

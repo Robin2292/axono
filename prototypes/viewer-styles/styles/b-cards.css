@@ -1,0 +1,70 @@
+/* B · 浅色圆角卡片（选定风格）：设计变量。白和浅灰为主，一个强调色（生成器可覆盖 --accent），类型色低饱和 */
+:root {
+  /* 中性色 */
+  --bg: #f6f6f8;
+  --surface: #ffffff;
+  --surface-2: #fafafb;
+  --sunken: #f1f1f4;
+  --hover: rgba(24, 24, 32, 0.05);
+  --line: #e2e2e8;
+  --line-soft: #ececf0;
+  --fg: #18181d;
+  --fg-2: #4e4f58;
+  --muted: #686a74; /* 白底对比度约 5.3:1，用于所有次要文字 */
+  --faint: #a7a9b2; /* 只用于图标和装饰，不用于文字 */
+  --scrim: rgba(24, 24, 32, 0.24);
+
+  /* 一个强调色 */
+  --accent: #4f5bd5;
+  --accent-soft: color-mix(in srgb, var(--accent) 9%, #fff);
+
+  /* 类型色：低饱和，只用在图标上 */
+  --k-area: #6c74b8;
+  --k-entity: #5a86b5;
+  --k-enum: #8e7bb3;
+  --k-value: #5b9a90;
+  --k-rule: #b88a5e;
+  --k-assembly: #6c74b8;
+  --k-component: #5a86b5;
+
+  /* 状态 */
+  --st-v1: #46a074;
+  --st-later: #c39a45;
+  --st-never: #b5b6be;
+
+  /* 矩阵取值 */
+  --v-good: #2f7a52;
+  --v-good-bg: #e6f3ec;
+  --v-ok: #5d606b;
+  --v-ok-bg: #eff0f3;
+  --v-bad: #b2473e;
+  --v-bad-bg: #f8e9e7;
+
+  /* 形状和阴影 */
+  --card-radius: 14px;
+  --frame-radius: 26px;
+  --pop-radius: 20px;
+  --frame-bg: rgba(255, 255, 255, 0.5);
+  --edge: #c4c5ce;
+  --card-shadow: 0 1px 2px rgba(20, 20, 30, 0.04), 0 4px 14px rgba(20, 20, 30, 0.04);
+  --card-shadow-hover: 0 2px 4px rgba(20, 20, 30, 0.05), 0 14px 34px rgba(20, 20, 30, 0.09);
+  --pop-shadow: 0 2px 6px rgba(20, 20, 30, 0.05), 0 30px 70px rgba(20, 20, 30, 0.14);
+  --stack: 0 5px 0 -2px #fff, 0 5px 0 -1px var(--line-soft), 0 10px 0 -5px #fff, 0 10px 0 -4px #efeff3;
+  --stack-hover: 0 8px 0 -2px #fff, 0 8px 0 -1px var(--line), 0 15px 0 -5px #fff, 0 15px 0 -4px var(--line-soft);
+  --stack-flat: 0 5px 0 -2px var(--surface-2), 0 5px 0 -1px var(--line-soft);
+
+  /* 字体：标题、正文、数字三档（数字用等宽数字特性） */
+  --font: "PingFang SC", -apple-system, "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", system-ui, sans-serif;
+  --mono: "SF Mono", ui-monospace, Menlo, Consolas, monospace;
+  --fs-title: 20px;
+  --fs-title-s: 17px;
+  --fs-name: 15px;
+  --fs-body: 13.5px;
+  --fs-small: 12px;
+  --fs-label: 11.5px;
+
+  --ease: cubic-bezier(0.22, 0.8, 0.24, 1);
+  --pop-w: 480px;
+  --pop-w-wide: 720px;
+  --gutter: 32px;
+}

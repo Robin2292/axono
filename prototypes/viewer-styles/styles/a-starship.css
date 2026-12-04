@@ -1,0 +1,110 @@
+/* A · 星际控制台：深空背景、发光描边、HUD 括角、像飞船控制台 */
+:root {
+  --bg: #04070f;
+  --fg: #e4f3ff;
+  --fg-2: #a9c2df;
+  --muted: #6f89aa;
+  --accent: #3ee6ff;
+  --accent-fg: #021018;
+  --card-bg: rgba(9, 24, 48, 0.78);
+  --card-border: rgba(62, 230, 255, 0.42);
+  --card-shadow: 0 0 0 1px rgba(62, 230, 255, 0.06), 0 0 16px rgba(62, 230, 255, 0.12), inset 0 0 20px rgba(62, 230, 255, 0.05);
+  --card-shadow-hover: 0 0 0 1px rgba(62, 230, 255, 0.35), 0 0 30px rgba(62, 230, 255, 0.35), inset 0 0 24px rgba(62, 230, 255, 0.1);
+  --card-radius: 3px;
+  --frame-bg: linear-gradient(180deg, rgba(25, 70, 130, 0.16), rgba(8, 20, 42, 0.06));
+  --frame-border: rgba(62, 230, 255, 0.28);
+  --frame-radius: 2px;
+  --edge: rgba(62, 230, 255, 0.75);
+  --edge-hl: #b9f6ff;
+  --edge-width: 1.2;
+  --label-bg: rgba(4, 10, 24, 0.92);
+  --label-fg: #9ff3ff;
+  --label-border: rgba(62, 230, 255, 0.32);
+  --pop-bg: rgba(5, 14, 30, 0.9);
+  --pop-border: rgba(62, 230, 255, 0.5);
+  --pop-shadow: 0 0 36px rgba(62, 230, 255, 0.18), 0 24px 70px rgba(0, 0, 0, 0.65);
+  --pop-radius: 3px;
+  --topbar-bg: rgba(3, 8, 18, 0.86);
+  --topbar-border: rgba(62, 230, 255, 0.18);
+  --scrim: rgba(0, 4, 12, 0.6);
+  --num-font: var(--mono);
+  --st-v1: #6dffb4;
+  --st-later: #ffd166;
+  --st-never: #5d7090;
+  --k-area: #3ee6ff;
+  --k-entity: #7aa2ff;
+  --k-enum: #c49bff;
+  --k-value: #6dffb4;
+  --k-rule: #ffb347;
+  --k-assembly: #3ee6ff;
+  --k-component: #7aa2ff;
+  --v-good: #6dffb4;
+  --v-good-bg: rgba(40, 220, 140, 0.14);
+  --v-ok: #b7c8e0;
+  --v-ok-bg: rgba(140, 170, 210, 0.12);
+  --v-bad: #ff7b96;
+  --v-bad-bg: rgba(255, 70, 110, 0.14);
+  --blank-fg: rgba(111, 137, 170, 0.55);
+}
+body {
+  background:
+    radial-gradient(1px 1px at 12% 18%, #ffffff90 50%, transparent 51%),
+    radial-gradient(1px 1px at 72% 32%, #ffffff70 50%, transparent 51%),
+    radial-gradient(1.5px 1.5px at 38% 78%, #9ff3ff88 50%, transparent 51%),
+    radial-gradient(1px 1px at 88% 66%, #ffffff80 50%, transparent 51%),
+    radial-gradient(1px 1px at 55% 12%, #ffffff60 50%, transparent 51%),
+    radial-gradient(1px 1px at 22% 58%, #ffffff50 50%, transparent 51%),
+    radial-gradient(ellipse 70% 60% at 78% -10%, #123067 0%, transparent 60%),
+    radial-gradient(ellipse 60% 50% at -5% 110%, #2a1450 0%, transparent 60%),
+    #04070f;
+  background-size: 420px 420px, 380px 380px, 520px 520px, 460px 460px, 300px 300px, 340px 340px, 100% 100%, 100% 100%, auto;
+}
+/* 极淡的扫描线 */
+body::after { content: ""; position: fixed; inset: 0; pointer-events: none; z-index: 40; background: repeating-linear-gradient(0deg, rgba(158, 243, 255, 0.025) 0 1px, transparent 1px 3px); }
+.brand { color: var(--accent); text-transform: uppercase; letter-spacing: 0.22em; font-size: 13px; text-shadow: 0 0 10px rgba(62, 230, 255, 0.6); }
+.brand-mark { filter: drop-shadow(0 0 4px rgba(62, 230, 255, 0.8)); }
+.crumb.current { color: var(--accent); text-shadow: 0 0 8px rgba(62, 230, 255, 0.55); }
+.pop-crumb { color: #c49bff; }
+/* HUD 括角 */
+.card::before, .card::after, .pop::before, .pop::after, .frame::before, .frame::after {
+  content: "";
+  position: absolute;
+  width: 9px;
+  height: 9px;
+  border: 1.5px solid var(--accent);
+  pointer-events: none;
+  transition: width 0.25s var(--ease), height 0.25s var(--ease);
+}
+.card::before, .pop::before, .frame::before { left: -1px; top: -1px; border-right: 0; border-bottom: 0; }
+.card::after, .pop::after, .frame::after { right: -1px; bottom: -1px; border-left: 0; border-top: 0; }
+.card:hover::before, .card:hover::after, .card.hl::before, .card.hl::after { width: 16px; height: 16px; }
+.card { backdrop-filter: blur(3px); }
+/* 能进入的卡片：身后一道错开的发光层 */
+.card.has-view { --stack: 5px 5px 0 -1px #04070f, 5px 5px 0 0 rgba(62, 230, 255, 0.3); --stack-hover: 8px 8px 0 -1px #04070f, 8px 8px 0 0 rgba(62, 230, 255, 0.55); }
+.card-name { color: #f2fbff; }
+.card.role-external { --card-border: rgba(196, 155, 255, 0.45); background: rgba(28, 16, 58, 0.66); box-shadow: 0 0 14px rgba(160, 120, 255, 0.14); }
+.card.role-external::before, .card.role-external::after { border-color: #c49bff; }
+.card.role-ancestor { background: rgba(9, 20, 40, 0.42); box-shadow: none; }
+.frame-name { color: var(--accent); text-transform: uppercase; letter-spacing: 0.16em; font-size: 14px; text-shadow: 0 0 8px rgba(62, 230, 255, 0.45); }
+.edge-line { filter: url(#glow); }
+.edge.external .edge-line { stroke: rgba(196, 155, 255, 0.8); }
+.arrow { fill: var(--accent); }
+.edge-label { font-family: var(--mono); font-size: 10.5px; border-radius: 2px; letter-spacing: 0.02em; }
+.focus-mark { background: #ffb347; color: #1a0f00; box-shadow: 0 0 10px rgba(255, 179, 71, 0.55); border-radius: 0 0 3px 3px; }
+.pop { backdrop-filter: blur(10px) saturate(1.2); }
+.pop-title h2 { color: #f2fbff; text-shadow: 0 0 14px rgba(62, 230, 255, 0.35); }
+.tab.on { color: var(--accent); }
+.btn { background: transparent; border-color: rgba(62, 230, 255, 0.4); border-radius: 2px; }
+.btn.primary { background: var(--accent); color: var(--accent-fg); box-shadow: 0 0 18px rgba(62, 230, 255, 0.45); }
+.btn.primary:hover { box-shadow: 0 0 26px rgba(62, 230, 255, 0.7); }
+.stat-big { background: rgba(62, 230, 255, 0.05); border: 1px solid rgba(62, 230, 255, 0.14); border-radius: 2px; }
+.stat-big b { color: #f2fbff; }
+.chip { border-radius: 2px; background: rgba(62, 230, 255, 0.04); border-color: rgba(62, 230, 255, 0.25); }
+.sec { border-color: rgba(62, 230, 255, 0.2); border-radius: 2px; background: rgba(62, 230, 255, 0.025); }
+.md th { color: #7fe9ff; }
+.md th, .md td { border-bottom-color: rgba(62, 230, 255, 0.14); }
+.link { border-bottom-color: rgba(62, 230, 255, 0.1); }
+table.matrix td.v { border-radius: 2px; }
+table.matrix td.v-偏好 { box-shadow: 0 0 14px rgba(109, 255, 180, 0.22), inset 0 0 0 1px rgba(109, 255, 180, 0.5); }
+table.matrix td.v-排斥 { box-shadow: 0 0 14px rgba(255, 107, 138, 0.22), inset 0 0 0 1px rgba(255, 107, 138, 0.5); }
+#project { background: rgba(9, 24, 48, 0.9); border-color: rgba(62, 230, 255, 0.35); border-radius: 2px; }

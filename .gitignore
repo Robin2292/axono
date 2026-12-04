@@ -1,0 +1,8 @@
+node_modules/
+.axono/
+.partscope/
+dist/
+.DS_Store
+prototypes/viewer-styles/out/
+test-results/
+playwright-report/

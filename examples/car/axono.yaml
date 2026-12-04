@@ -1,0 +1,15 @@
+spec: "0.2"
+name: 汽车
+language: zh
+
+kinds:
+  - id: assembly
+    label: 总成
+    allowed_parents: [root, assembly]
+  - id: component
+    label: 零件
+    allowed_parents: [assembly]
+
+link_types:
+  - { id: drives, label: 驱动, inverse: 被驱动 }
+  - { id: supports, label: 支撑, inverse: 被支撑 }

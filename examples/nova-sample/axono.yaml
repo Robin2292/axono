@@ -1,0 +1,44 @@
+spec: "0.2"
+name: Nova 世界模型（样例）
+language: zh
+
+statuses:
+  - { id: v1,    label: 第一版 }
+  - { id: later, label: 以后 }
+  - { id: never, label: 不做 }
+
+kinds:
+  - id: area
+    label: 分区
+    allowed_parents: [root]
+  - id: entity
+    label: 实体
+    allowed_parents: [area]
+    required_fields: [status]
+    required_sections: [字段]
+    checklist:
+      - 它连向哪些已有的部件？
+      - 每个字段都有来源和使用者吗？
+  - id: enum
+    label: 取值集合
+    allowed_parents: [area]
+    checklist:
+      - 它被哪些规则表当作行或列？
+      - { run: value, for_each: 子部件 }
+  - id: value
+    label: 取值
+    allowed_parents: [enum]
+    checklist:
+      - 它在每张用到它的矩阵里都补上了一行或一列吗？
+  - id: rule
+    label: 规则
+    allowed_parents: [root, area]
+
+link_types:
+  - { id: relates,   label: 关联, inverse: 被关联 }
+  - { id: contains,  label: 包含, inverse: 属于 }
+  - { id: prefers,   label: 偏好, inverse: 被偏好, values: [偏好, 可, 排斥] }
+
+checklist_global:
+  - 它为什么存在？
+  - 和已有的规则、数字有没有冲突？

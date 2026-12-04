@@ -1,0 +1,227 @@
+// React Flow 的自定义节点和连线：卡片、图框、关系网的圆点；按引擎给的路径点画的圆角连线
+import { BaseEdge, EdgeLabelRenderer, Handle, type EdgeProps, type Node, type NodeProps, type Edge, Position } from "@xyflow/react";
+import { memo } from "react";
+import { useApp } from "./context";
+import { Icon, KindIcon, StatusIcon } from "./icons";
+import { useHoverState } from "./store";
+import type { ExternalNode, FocusLink, L0 } from "./types";
+
+/** 连线不靠 handle 定位（路径点由引擎算好），但 React Flow 需要 handle 才会渲染连线 */
+const Handles = () => (
+  <>
+    <Handle type="target" position={Position.Top} className="h" isConnectable={false} />
+    <Handle type="source" position={Position.Bottom} className="h" isConnectable={false} />
+  </>
+);
+
+export type CardData = {
+  x: L0 | ExternalNode;
+  role: "child" | "external" | "ancestor";
+  tier: "lg" | "md";
+  index: number;
+  marks?: FocusLink[];
+  selected?: boolean;
+  focused?: boolean;
+  /** 外部 / 上级卡片：和本视图之间的连接条数（连线收起时显示成徽标） */
+  extLinks?: number;
+};
+export type CardNodeT = Node<CardData, "card">;
+
+export const CardNode = memo(function CardNode({ id, data }: NodeProps<CardNodeT>) {
+  const app = useApp();
+  const hover = useHoverState(id);
+  const { x, role, tier, marks } = data;
+  const enter = app.canEnter(x.id);
+  const kids = tier === "lg" && role === "child" ? (app.index.childrenOf.get(x.id) ?? []).map(app.nameOf) : [];
+  return (
+    <div
+      className={`card tier-${tier} role-${role} st-${x.status || "none"} ${enter ? "has-view" : ""} ${hover} ${data.selected ? "selected" : ""} ${data.focused ? "kfocus" : ""}`}
+      style={{ ["--i" as string]: data.index }}
+      title={enter ? "单击看详情，双击进入" : undefined}
+    >
+      <Handles />
+      <div className="card-head">
+        <KindIcon kind={x.kind} label={x.kindLabel} />
+        <span className="card-name">{x.name}</span>
+        <StatusIcon status={x.status} label={app.statusLabel(x.status)} />
+        {role === "ancestor" ? <Icon name="up" label="上级" className="role-ico" /> : role === "external" ? <Icon name="external" label="外部部件" className="role-ico" /> : null}
+        {data.extLinks ? (
+          <span className="ext-count" title={`和本视图之间有 ${data.extLinks} 条连接（悬停或点选卡片时画出连线）`}>
+            <Icon name="links" />
+            <b className="num">{data.extLinks}</b>
+          </span>
+        ) : null}
+      </div>
+      <div className="card-summary">{x.summary}</div>
+      {role === "child" && (
+        <div className="card-foot">
+          {kids.length > 0 ? (
+            <span className="kids" title={kids.join("、")}>
+              <Icon name="children" />
+              <span className="kids-names">{kids.join(" · ")}</span>
+              <b className="num">{kids.length}</b>
+            </span>
+          ) : x.children ? (
+            <span className="stat" title={`子部件 ${x.children}`}>
+              <Icon name="children" />
+              <b className="num">{x.children}</b>
+            </span>
+          ) : null}
+          <span className="stat" title={`连接：子树内 ${x.internalLinks}，对外 ${x.externalLinks}`}>
+            <Icon name="links" />
+            <b className="num">{x.internalLinks + x.externalLinks}</b>
+          </span>
+          {enter && <Icon name="enter" label="可以进入" className="enter" />}
+        </div>
+      )}
+      {marks && marks.length > 0 && (
+        <div className="focus-mark" title={marks.map((f) => `${app.nameOf(f.link.from)} ${f.link.text} ${app.nameOf(f.link.to)}`).join("\n")}>
+          <Icon name={marks.some((f) => f.direction === "to-focus") ? "up" : "in"} />
+          <b className="num">{marks.length}</b>
+        </div>
+      )}
+    </div>
+  );
+});
+
+export type FrameData = { x: L0; name: string };
+export type FrameNodeT = Node<FrameData, "frame">;
+
+export const FrameNode = memo(function FrameNode({ id, data }: NodeProps<FrameNodeT>) {
+  const app = useApp();
+  const hover = useHoverState(id);
+  return (
+    <div className={`frame st-${data.x.status || "none"} ${hover}`}>
+      <Handles />
+      <div className="frame-title" data-frame-title>
+        <KindIcon kind={data.x.kind} label={data.x.kindLabel} />
+        <span className="frame-name">{data.name}</span>
+        <StatusIcon status={data.x.status} label={app.statusLabel(data.x.status)} />
+      </div>
+    </div>
+  );
+});
+
+// ---------- 连线 ----------
+export type RoutedData = {
+  points: { x: number; y: number }[];
+  label?: { text: string; full?: string; x: number; y: number; width: number; height: number };
+  status: "v1" | "later" | "never";
+  rollup: boolean;
+  count: number;
+  direct: number;
+  /** 由矩阵规则推出的隐含连接：淡的点线 */
+  implicit?: boolean;
+  /** 和外部的连线：默认不画，悬停相关卡片时画出 */
+  collapsed?: boolean;
+  /** 收起的连线连着选中的卡片：一直画着 */
+  pinned?: boolean;
+};
+export type RoutedEdgeT = Edge<RoutedData, "routed">;
+
+/** 折线拐角做成小圆角 */
+export function roundedPath(pts: { x: number; y: number }[], r = 10): string {
+  if (pts.length < 3) return pts.map((p, k) => `${k ? "L" : "M"}${p.x},${p.y}`).join(" ");
+  let d = `M${pts[0].x},${pts[0].y}`;
+  for (let k = 1; k < pts.length - 1; k++) {
+    const a = pts[k - 1];
+    const b = pts[k];
+    const c = pts[k + 1];
+    const r1 = Math.min(r, Math.hypot(b.x - a.x, b.y - a.y) / 2, Math.hypot(c.x - b.x, c.y - b.y) / 2);
+    const p1 = { x: b.x - Math.sign(b.x - a.x) * r1, y: b.y - Math.sign(b.y - a.y) * r1 };
+    const p2 = { x: b.x + Math.sign(c.x - b.x) * r1, y: b.y + Math.sign(c.y - b.y) * r1 };
+    d += ` L${p1.x},${p1.y} Q${b.x},${b.y} ${p2.x},${p2.y}`;
+  }
+  const z = pts[pts.length - 1];
+  return `${d} L${z.x},${z.y}`;
+}
+
+export const RoutedEdge = memo(function RoutedEdge({ id, data }: EdgeProps<RoutedEdgeT>) {
+  const hover = useHoverState(id);
+  if (!data) return null;
+  const d = roundedPath(data.points);
+  const lb = data.label;
+  return (
+    <>
+      <g className={`pv-edge st-${data.status} ${data.implicit ? "implicit" : data.rollup ? "rollup" : "direct"} ${data.collapsed ? "collapsed" : ""} ${data.pinned ? "pinned" : ""} ${hover}`}>
+        <BaseEdge id={id} path={d} markerEnd={`url(#pv-arrow-${hover === "hl" ? "hl" : data.status})`} interactionWidth={16} />
+        {hover === "hl" && <path d={d} className="edge-flow" />}
+      </g>
+      {lb && (
+        <EdgeLabelRenderer>
+          <div
+            className={`edge-label nodrag nopan st-${data.status} ${data.implicit ? "implicit" : ""} ${data.collapsed ? "collapsed" : ""} ${data.pinned ? "pinned" : ""} ${hover}`}
+            style={{ transform: `translate(${lb.x}px, ${lb.y}px)`, width: lb.width, height: lb.height }}
+            data-edge={id}
+            title={[
+              data.implicit ? "由表格（矩阵规则）推出：这张表的行或列取自这里" : data.rollup ? `共 ${data.count} 条，其中直接 ${data.direct} 条` : "",
+              lb.full ?? "",
+            ]
+              .filter(Boolean)
+              .join("\n") || undefined}
+          >
+            {lb.text}
+          </div>
+        </EdgeLabelRenderer>
+      )}
+    </>
+  );
+});
+
+/** 箭头：整页一份 */
+export const ArrowDefs = () => (
+  <svg width="0" height="0" style={{ position: "absolute" }} aria-hidden="true">
+    <defs>
+      {["v1", "later", "never", "hl", "graph"].map((st) => (
+        <marker key={st} id={`pv-arrow-${st}`} viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+          <path d="M1,1.2 L8.6,5 L1,8.8" className={`arrow st-${st}`} />
+        </marker>
+      ))}
+    </defs>
+  </svg>
+);
+
+// ---------- 关系网（Graph） ----------
+export type DotData = { x: L0; r: number; depth: number; outside: boolean };
+export type DotNodeT = Node<DotData, "dot">;
+
+export const DotNode = memo(function DotNode({ id, data }: NodeProps<DotNodeT>) {
+  const hover = useHoverState(id);
+  const { x, r } = data;
+  return (
+    <div className={`dot kind-${x.kind} st-${x.status || "none"} ${data.outside ? "outside" : ""} ${hover}`} style={{ width: r * 2, height: r * 2 }}>
+      <Handle type="target" position={Position.Top} className="h center" isConnectable={false} />
+      <Handle type="source" position={Position.Bottom} className="h center" isConnectable={false} />
+      <span className="dot-label" style={{ left: r * 2 + 6 }}>
+        {x.name}
+      </span>
+    </div>
+  );
+});
+
+export type GraphEdgeData = { kind: "link" | "tree"; status: "v1" | "later" | "never"; text: string; sr: number; tr: number };
+export type GraphEdgeT = Edge<GraphEdgeData, "graph">;
+
+export const GraphEdge = memo(function GraphEdge({ id, data, sourceX, sourceY, targetX, targetY }: EdgeProps<GraphEdgeT>) {
+  const hover = useHoverState(id);
+  // handle 在圆心：线从圆周出发，留出箭头位置
+  const dx = targetX - sourceX;
+  const dy = targetY - sourceY;
+  const len = Math.hypot(dx, dy) || 1;
+  const ux = dx / len;
+  const uy = dy / len;
+  const r1 = (data?.sr ?? 8) + 1;
+  const r2 = (data?.tr ?? 8) + 3;
+  const d = `M${sourceX + ux * r1},${sourceY + uy * r1} L${targetX - ux * r2},${targetY - uy * r2}`;
+  const tree = data?.kind === "tree";
+  return (
+    <g className={`pv-gedge ${tree ? "tree" : "link"} st-${data?.status ?? "v1"} ${hover}`}>
+      <BaseEdge id={id} path={d} markerEnd={tree ? undefined : `url(#pv-arrow-${hover === "hl" ? "hl" : "graph"})`} interactionWidth={tree ? 0 : 10} />
+      {hover === "hl" && !tree && data?.text && (
+        <text x={(sourceX + targetX) / 2} y={(sourceY + targetY) / 2 - 6} className="gedge-text" textAnchor="middle">
+          {data.text}
+        </text>
+      )}
+    </g>
+  );
+});

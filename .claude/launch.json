@@ -1,0 +1,29 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "viewer-dev",
+      "runtimeExecutable": "pnpm",
+      "runtimeArgs": [
+        "viewer:dev",
+        "--port",
+        "5173",
+        "--strictPort"
+      ],
+      "port": 5173
+    },
+    {
+      "name": "serve-car",
+      "runtimeExecutable": "pnpm",
+      "runtimeArgs": [
+        "-s",
+        "axono",
+        "serve",
+        "examples/car",
+        "--port",
+        "4181"
+      ],
+      "port": 4181
+    }
+  ]
+}
